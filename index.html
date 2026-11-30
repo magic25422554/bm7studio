@@ -483,7 +483,7 @@ const PEDAL_ACTIONS = [
   { id: 'slot1', labelTh: 'ช่อง 2 (Pad 2)',        labelEn: 'Slot 2 (Pad 2)',       defKey: '2', defMidi: 'note:38' },
   { id: 'slot2', labelTh: 'ช่อง 3 (Pad 3)',        labelEn: 'Slot 3 (Pad 3)',       defKey: '3', defMidi: 'note:42' },
   { id: 'slot3', labelTh: 'ช่อง 4 (Pad 4)',        labelEn: 'Slot 4 (Pad 4)',       defKey: '4', defMidi: 'note:46' },
-  { id: 'stop',  labelTh: 'หยุดเล่น (Stop)',       labelEn: 'Stop Playback',        defKey: ' ', defMidi: 'cc:64' },
+  { id: 'playstop', labelTh: 'เล่น / หยุด (Play/Stop)', labelEn: 'Play / Stop (Toggle)', defKey: ' ', defMidi: 'cc:64' },
   { id: 'tap',   labelTh: 'แท็ปเทมโป้ (Tap Tempo)', labelEn: 'Tap Tempo',            defKey: 't', defMidi: 'cc:65' }
 ];
 
@@ -566,7 +566,7 @@ function makeDefaultSlot(idx) {
 function normalizePedal(m, idx) {
   const def = PEDAL_ACTIONS[idx] || { id: 'slot0', defKey: '', defMidi: '' };
   return {
-    action: (m && typeof m.action === 'string' && m.action) ? m.action : def.id,
+    action: (m && typeof m.action === 'string' && m.action) ? (m.action === 'stop' ? 'playstop' : m.action) : def.id,
     key: (m && typeof m.key === 'string') ? m.key : def.defKey,
     midi: (m && typeof m.midi === 'string') ? m.midi : def.defMidi
   };
@@ -2645,7 +2645,7 @@ function executeMappedAction(actionId) {
   else if (actionId === 'slot1') selectOrTriggerSlot(1);
   else if (actionId === 'slot2') selectOrTriggerSlot(2);
   else if (actionId === 'slot3') selectOrTriggerSlot(3);
-  else if (actionId === 'stop') stopPlay();
+  else if (actionId === 'playstop' || actionId === 'stop') togglePlay(); // ปุ่มเดียว: ถ้ากำลังเล่น = หยุด, ถ้าหยุดอยู่ = เล่น
   else if (actionId === 'tap') tapTempo();
 }
 
