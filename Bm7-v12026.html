@@ -1,0 +1,3517 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Bm7studio - Drum Machine</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+  /* Core dark slate aesthetic & touch optimizations */
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    background-color: #07090e;
+    color: #f8fafc;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow-x: hidden;
+    user-select: none;
+  }
+
+  .mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  /* Custom red thumb for TEMPO slider */
+  input[type="range"].tempo-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 8px;
+    border-radius: 9999px;
+    background: #1b2130;
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type="range"].tempo-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 9999px;
+    background: radial-gradient(circle at 35% 30%, #ff7b6b 0%, #ef4444 65%, #b91c1c 100%);
+    border: 3px solid #ffffff;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.75), 0 0 12px rgba(239, 68, 68, 0.55);
+    cursor: pointer;
+    transition: transform 0.1s ease;
+  }
+
+  input[type="range"].tempo-slider::-webkit-slider-thumb:active {
+    transform: scale(1.06);
+  }
+
+  input[type="range"].tempo-slider::-moz-range-thumb {
+    width: 34px;
+    height: 34px;
+    border-radius: 9999px;
+    background: radial-gradient(circle at 35% 30%, #ff7b6b 0%, #ef4444 65%, #b91c1c 100%);
+    border: 3px solid #ffffff;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.75), 0 0 12px rgba(239, 68, 68, 0.55);
+    cursor: pointer;
+  }
+
+  /* Prominent blinking/pulsing highlight for the actively playing pad */
+  @keyframes activeSlotBlink {
+    0%, 100% {
+      box-shadow:
+        0 0 0 2px var(--slot-border, #10b981),
+        0 0 28px var(--slot-glow, rgba(16, 185, 129, 0.85)),
+        inset 0 0 20px var(--slot-inner, rgba(16, 185, 129, 0.25));
+      filter: brightness(1.14);
+    }
+    50% {
+      box-shadow:
+        0 0 0 2px rgba(255, 255, 255, 0.5),
+        0 0 8px var(--slot-glow, rgba(16, 185, 129, 0.25)),
+        inset 0 0 6px var(--slot-inner, rgba(16, 185, 129, 0.06));
+      filter: brightness(0.88);
+    }
+  }
+
+  @keyframes activeSlotPulseScale {
+    0%, 100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.45;
+      transform: scale(0.985);
+    }
+  }
+
+  .slot-playing-blink {
+    animation: activeSlotBlink 0.5s ease-in-out infinite, activeSlotPulseScale 0.5s ease-in-out infinite;
+    outline: 2px solid rgba(255, 255, 255, 0.85);
+    outline-offset: -1px;
+    will-change: transform, filter, box-shadow, opacity;
+  }
+
+  .slot-beat-pulse {
+    transform: scale(0.978) !important;
+    filter: brightness(1.35) !important;
+    box-shadow:
+      0 0 0 3px #ffffff,
+      0 0 38px var(--slot-glow, rgba(16, 185, 129, 0.95)),
+      inset 0 0 24px rgba(255, 255, 255, 0.22) !important;
+  }
+
+  /* Tactile flash/glow animation when the Footer Sampling Pad is triggered */
+  .sampler-pad-hit {
+    transform: scale(0.94) !important;
+    border-color: #ffffff !important;
+    background: linear-gradient(135deg, #06b6d4 0%, #0284c7 100%) !important;
+    box-shadow:
+      0 0 0 2px rgba(255, 255, 255, 0.9),
+      0 0 26px rgba(34, 211, 238, 0.95),
+      inset 0 0 14px rgba(255, 255, 255, 0.45) !important;
+    color: #ffffff !important;
+  }
+
+  /* 1.5-second hold progress fill bar for Sampling Pad */
+  @keyframes samplerHoldFill {
+    0% { width: 0%; }
+    100% { width: 100%; }
+  }
+
+  .sampler-holding-bar {
+    animation: samplerHoldFill 1.5s linear forwards;
+  }
+
+  ::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #0b0e16;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #273043;
+    border-radius: 9999px;
+  }
+.ed-seg{display:flex;gap:2px;padding:2px;border-radius:12px;background:#080b11;border:1px solid #334155}
+.ed-seg button{display:flex;align-items:center;gap:4px;min-height:32px;padding:3px 10px;border-radius:9px;font-weight:700;color:#94a3b8}
+.ed-seg button.on{background:#22d3ee;color:#020617}
+.ed-lbl{position:sticky;left:-12px;z-index:2;background:#131824;padding:0 4px 0 12px;margin-left:-12px}
+.ed-cell{position:relative}
+.ed-cell.finer::after{content:"";position:absolute;left:4px;right:4px;bottom:2px;height:3px;border-radius:2px;background:#e879f9}
+.ed-bar2{margin-left:16px!important}
+</style>
+</head>
+<body class="flex flex-col min-h-screen bg-[#07090e] text-slate-100">
+
+  <!-- Top Transport, Tempo & Bank Header -->
+  <header class="bg-[#0d1017] border-b border-[#191f2c] px-2.5 pt-2 pb-2 shrink-0">
+    <div class="max-w-xl mx-auto space-y-1.5">
+      <!-- Row 1: PLAY/STOP | End-of-Bar | 4 Beat Dots | BPM (- / val / +) | TAP -->
+      <div class="flex items-center justify-between gap-1.5">
+        <button type="button" id="playBtn" onclick="togglePlay()" class="h-10 px-3 rounded-xl bg-[#10b981] hover:bg-[#059669] active:scale-95 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-[0_4px_14px_rgba(16,185,129,0.28)] shrink-0 transition">
+          <span id="playIcon" class="text-[11px] leading-none">▶</span>
+          <span id="playTxt" class="tracking-wide">PLAY</span>
+        </button>
+
+        <button type="button" id="endBarBtn" onclick="toggleEndBarFromHeader()" class="h-10 px-2 rounded-xl bg-[#121621] hover:bg-[#191f2e] border border-[#22293a] text-slate-200 font-bold text-[10px] flex flex-col items-center justify-center leading-tight shrink-0 transition">
+          <span id="endBarDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 mb-0.5 transition-all"></span>
+          <span id="endBarLine1">จบ</span>
+          <span id="endBarLine2">ห้อง</span>
+        </button>
+
+        <div id="beatDots" class="flex items-center gap-1 px-0.5 shrink-0">
+          <span class="w-2 h-2 rounded-full bg-[#242c3d] transition-all"></span>
+          <span class="w-2 h-2 rounded-full bg-[#242c3d] transition-all"></span>
+          <span class="w-2 h-2 rounded-full bg-[#242c3d] transition-all"></span>
+          <span class="w-2 h-2 rounded-full bg-[#242c3d] transition-all"></span>
+        </div>
+
+        <div class="h-10 bg-[#121621] border border-[#22293a] rounded-xl px-1 flex items-center gap-1 shrink-0">
+          <button type="button" onclick="nudgeTempo(-1)" aria-label="Decrease BPM" class="w-6 h-7 rounded-lg hover:bg-[#1e2638] active:scale-90 text-slate-300 font-bold text-sm flex items-center justify-center transition">−</button>
+          <div class="px-0.5 text-center min-w-[40px]">
+            <div id="bpmVal" class="mono text-sm font-extrabold text-[#ef4444] leading-none">125</div>
+            <div class="text-[8px] font-bold text-slate-400 tracking-widest uppercase mt-0.5">BPM</div>
+          </div>
+          <button type="button" onclick="nudgeTempo(1)" aria-label="Increase BPM" class="w-6 h-7 rounded-lg hover:bg-[#1e2638] active:scale-90 text-slate-300 font-bold text-sm flex items-center justify-center transition">+</button>
+        </div>
+
+        <button type="button" id="tapBtn" onclick="tapTempo()" class="h-10 px-2.5 rounded-xl bg-[#121621] hover:bg-[#191f2e] active:scale-95 border border-[#22293a] text-slate-200 font-extrabold text-xs tracking-wider shrink-0 transition">TAP</button>
+      </div>
+
+      <!-- Row 2: TEMPO Slider -->
+      <div class="flex items-center gap-2.5 pt-0.5">
+        <span class="mono text-[11px] font-extrabold text-slate-300 tracking-wider uppercase shrink-0">TEMPO</span>
+        <input id="tempoSlider" type="range" min="40" max="240" value="125" oninput="onSliderTempo(this.value)" class="tempo-slider flex-1">
+      </div>
+
+      <!-- Row 3: Bank 1..4 Tabs -->
+      <div class="bg-[#0b0e15] border border-[#1a202e] rounded-xl p-0.5 grid grid-cols-4 gap-1">
+        <button type="button" id="bankBtn0" onclick="switchBank(0)" class="py-1.5 rounded-lg text-xs font-extrabold transition">Bank 1</button>
+        <button type="button" id="bankBtn1" onclick="switchBank(1)" class="py-1.5 rounded-lg text-xs font-extrabold transition">Bank 2</button>
+        <button type="button" id="bankBtn2" onclick="switchBank(2)" class="py-1.5 rounded-lg text-xs font-extrabold transition">Bank 3</button>
+        <button type="button" id="bankBtn3" onclick="switchBank(3)" class="py-1.5 rounded-lg text-xs font-extrabold transition">Bank 4</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Large 2x2 Rhythm Pad Grid -->
+  <main class="flex-1 px-2.5 py-2 flex flex-col">
+    <div id="padsGrid" class="max-w-xl w-full mx-auto flex-1 grid grid-cols-2 grid-rows-2 gap-2.5 sm:gap-3"></div>
+  </main>
+
+  <!-- Bottom Bar: YouTube Icon + 'Bm7studio V.1' Left | Interactive Sampling Pad Center | '⚙️ ตั้งค่า' Button Right -->
+  <footer class="bg-[#0a0c12] border-t border-[#161b26] px-2.5 sm:px-4 py-2 shrink-0">
+    <div class="max-w-xl mx-auto flex items-center justify-between gap-2">
+      <!-- Left Branding -->
+      <div class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold tracking-tight select-none shrink-0">
+        <span class="inline-flex items-center justify-center w-5 h-4 sm:w-6 sm:h-5 rounded-md bg-[#ff0000] text-white shadow-[0_0_10px_rgba(255,0,0,0.45)] shrink-0">
+          <svg viewBox="0 0 24 24" class="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current" aria-hidden="true">
+            <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+          </svg>
+        </span>
+        <span><span class="text-[#f97316]">Bm7</span><span class="text-slate-400">studio</span></span>
+        <span class="mono text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#141925] border border-[#242d40] text-slate-400">V.1</span>
+      </div>
+
+      <!-- Center Tactile Sampling Pad + Quick Load/Config Button -->
+      <div class="flex-1 min-w-0 flex items-center justify-center">
+        <div id="footerSamplerGroup" class="inline-flex items-stretch max-w-full rounded-xl bg-gradient-to-b from-[#132536] to-[#0d1724] border border-cyan-500/60 shadow-[0_0_16px_rgba(6,182,212,0.22)] overflow-hidden transition-all duration-100">
+          <button type="button"
+      <!-- Center Tactile Sampling Pad (Tap to Play, Hold 1.5s to Load/Configure) -->
+      <div class="flex-1 min-w-0 flex items-center justify-center">
+        <button type="button"
+                id="footerSamplerBtn"
+                onpointerdown="onSamplerPointerDown(event)"
+                onpointerup="onSamplerPointerUp(event)"
+                onpointerleave="onSamplerPointerCancel()"
+                onpointercancel="onSamplerPointerCancel()"
+                oncontextmenu="event.preventDefault()"
+                title="แตะเพื่อเล่น • กดค้าง 1.5 วิ เพื่อโหลดเสียง"
+                class="relative overflow-hidden px-3.5 sm:px-4 py-1.5 rounded-xl bg-gradient-to-b from-[#132536] to-[#0d1724] border border-cyan-500/60 shadow-[0_0_16px_rgba(6,182,212,0.22)] hover:border-cyan-400 flex items-center gap-2 min-w-0 max-w-full text-left transition-all duration-100 cursor-pointer select-none">
+          <span id="samplerHoldBar" class="hidden absolute left-0 bottom-0 top-0 bg-cyan-400/30 pointer-events-none"></span>
+          <span id="samplerPadDot" class="relative z-10 w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee] shrink-0"></span>
+          <div class="relative z-10 min-w-0 leading-tight">
+            <div id="samplerPadTitle" class="mono text-[11px] sm:text-xs font-extrabold text-cyan-200 tracking-wide truncate">SAMPLER</div>
+            <div id="samplerPadSub" class="text-[9px] text-cyan-400/80 font-semibold truncate max-w-[115px] sm:max-w-[155px]">เสียงมาตรฐาน</div>
+          </div>
+        </button>
+      </div>
+
+      <!-- Right Settings Button -->
+      <button type="button" onclick="openM('settingsModal')" class="px-2.5 sm:px-3.5 py-2 rounded-xl bg-[#141925] hover:bg-[#1c2334] active:scale-95 border border-[#242d40] text-xs font-bold text-slate-200 flex items-center gap-1.5 shrink-0 transition">
+        <span>⚙️</span>
+        <span id="footerSettingsLbl">ตั้งค่า</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- Status Message Toast (Never uses alert()) -->
+  <div id="toastBox" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200">
+    <div id="toastMsg" class="px-4 py-2 rounded-full bg-[#151b29]/95 border border-slate-600 text-xs font-bold text-white shadow-xl whitespace-nowrap"></div>
+  </div>
+
+  <!-- Footer Sampling Pad Configuration Modal -->
+  <div id="samplerModal" class="fixed inset-0 z-40 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="bg-[#151a26] border border-slate-700/80 rounded-3xl w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 pt-4 pb-3 border-b border-slate-800/90 flex items-start justify-between gap-2 shrink-0">
+        <div>
+          <h2 id="samplerModalTitle" class="text-base font-extrabold text-white flex items-center gap-1.5">
+            <span>🎛️</span><span>ตั้งค่าแพดแซมปลิ้ง (Sampling Pad)</span>
+          </h2>
+          <p id="samplerModalDesc" class="text-[11px] text-slate-400 mt-1 leading-relaxed">โหลดไฟล์เสียง WAV/MP3/OGG/M4A สำหรับกดเล่นสดบนปุ่มด้านล่าง หรือควบคุมผ่าน MIDI / ฟุตสวิตช์</p>
+        </div>
+        <button type="button" onclick="closeM('samplerModal')" class="w-8 h-8 rounded-xl bg-[#1f2636] hover:bg-slate-700 text-slate-300 font-bold shrink-0 flex items-center justify-center">✕</button>
+      </div>
+
+      <div class="p-4 space-y-3 overflow-y-auto text-xs">
+        <!-- Custom Pad Label -->
+        <div class="bg-[#0c1019] border border-slate-800 rounded-2xl p-3 space-y-1.5">
+          <label id="samplerNameLbl" for="samplerNameInput" class="block font-bold text-slate-300">ชื่อปุ่มแพด (Pad Label)</label>
+          <input id="samplerNameInput"
+                 type="text"
+                 maxlength="24"
+                 placeholder="SAMPLER"
+                 oninput="updateSamplerName(this.value)"
+                 class="w-full bg-[#141a28] border border-slate-700/80 rounded-xl px-3 py-2 text-xs font-extrabold text-white focus:outline-none focus:border-cyan-400">
+        </div>
+
+        <!-- Audio File Status & Upload -->
+        <div class="bg-[#0c1019] border border-slate-800 rounded-2xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span id="samplerFileHeader" class="font-bold text-slate-300">ไฟล์เสียงที่โหลดไว้</span>
+            <span id="samplerFileBadge" class="mono text-[11px] text-cyan-300 font-semibold truncate max-w-[200px]">🎹 เสียงมาตรฐาน (Synth FX)</span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="triggerSamplerPad()" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-extrabold text-xs flex items-center gap-1.5 shrink-0 transition">
+              <span>▶</span><span id="samplerTestBtnTxt">ทดสอบเสียง</span>
+            </button>
+            <label class="flex-1 py-2.5 px-3 rounded-xl bg-[#0ea5e9] hover:bg-sky-400 active:scale-95 text-slate-950 font-extrabold text-xs text-center cursor-pointer flex items-center justify-center gap-1.5 shadow transition">
+              <span>📁</span><span id="samplerChooseBtnTxt">เลือกไฟล์เสียง (WAV/MP3)</span>
+              <input type="file" accept="audio/*,.wav,.mp3,.ogg,.m4a" onchange="uploadFooterSamplerFile(event)" class="hidden">
+            </label>
+            <button type="button" id="samplerClearFileBtn" onclick="clearFooterSamplerFile()" title="Remove Sample" class="hidden px-3 py-2.5 rounded-xl bg-rose-950/90 hover:bg-rose-900 border border-rose-700/70 text-rose-200 font-bold text-xs shrink-0">✕</button>
+          </div>
+        </div>
+
+        <!-- Volume Control -->
+        <div class="bg-[#0c1019] border border-slate-800 rounded-2xl p-3 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span id="samplerVolLbl" class="font-bold text-slate-300">ระดับความดัง (Volume)</span>
+            <span id="samplerVolTxt" class="mono text-xs font-bold text-cyan-300">100%</span>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <span class="text-sm">🔊</span>
+            <input id="samplerVolSlider" type="range" min="0" max="150" value="100" oninput="setSamplerVol(this.value)" class="flex-1 accent-cyan-400 h-2 bg-slate-800 rounded-lg cursor-pointer">
+          </div>
+        </div>
+
+        <!-- Quick MIDI Shortcut Info -->
+        <div class="bg-[#0c1019] border border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div id="samplerMidiShortcutTitle" class="font-bold text-slate-200">การควบคุมผ่าน MIDI / คีย์บอร์ด</div>
+            <div id="samplerMidiBindInfo" class="mono text-[11px] text-cyan-300 mt-0.5 truncate">MIDI: note:48 • Key: S</div>
+          </div>
+          <button type="button" id="samplerOpenMidiBtn" onclick="closeM('samplerModal'); goSet('midi');" class="px-3 py-2 rounded-xl bg-[#181f2e] hover:bg-slate-700 border border-slate-700 text-sky-200 font-bold text-xs shrink-0 transition">
+            🎹 ตั้งค่า MIDI
+          </button>
+        </div>
+      </div>
+
+      <div class="px-4 py-3 border-t border-slate-800/90 flex items-center justify-between gap-2 shrink-0 bg-[#111520]">
+        <button type="button" id="samplerResetBtn" onclick="resetFooterSampler()" class="px-3.5 py-2 rounded-xl bg-[#1f2636] hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-300">คืนค่าเริ่มต้น</button>
+        <button type="button" id="samplerDoneBtn" onclick="closeM('samplerModal')" class="px-6 py-2 rounded-xl bg-[#0ea5e9] hover:bg-sky-400 text-slate-950 text-xs font-extrabold shadow">ตกลง</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pattern Sequencer Editor Modal (1-2 bars, 8th/16th/32nd) -->
+  <div id="editorModal" class="fixed inset-0 z-40 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-2.5">
+    <div class="bg-[#131824] border border-slate-700/90 rounded-2xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="editorSlotTag" class="px-2 py-0.5 rounded-lg mono text-xs font-extrabold bg-orange-500/20 text-orange-300 border border-orange-500/40 shrink-0">ช่อง 1</span>
+          <input id="editSlotName" type="text" maxlength="40" onchange="updateSlotName(this.value)" class="bg-[#0b0e15] border border-slate-700 rounded-xl px-2.5 py-1 text-sm font-bold text-white w-36 sm:w-52 focus:outline-none focus:border-cyan-400">
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="togglePlay()" id="edPlayBtn" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">▶</button>
+          <button type="button" onclick="stopPlay()" class="px-2.5 py-1.5 rounded-xl bg-[#1b2232] hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold">■</button>
+          <button type="button" onclick="closeM('editorModal')" class="w-8 h-8 rounded-xl bg-[#1b2232] hover:bg-slate-700 text-slate-300 font-bold">✕</button>
+        </div>
+      </div>
+
+      <div class="px-4 py-2.5 bg-[#0e121c] border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <div class="ed-seg" role="group" aria-label="จำนวนห้อง"><button type="button" id="bar1Btn" onclick="setSlotBars(1)">1 ห้อง</button><button type="button" id="bar2Btn" onclick="setSlotBars(2)">2 ห้อง</button></div>
+          <div class="ed-seg" role="group" aria-label="ชนิดโน้ต"><button type="button" id="div8Btn" onclick="setSlotDiv(8)"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><ellipse cx="5.5" cy="18" rx="3.8" ry="2.9" fill="currentColor" stroke="none"/><path d="M9 18V3"/><path d="M9 3q7 2 6 8"/></svg><span id="div8Lbl"></span></button><button type="button" id="div16Btn" onclick="setSlotDiv(16)"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><ellipse cx="5.5" cy="18" rx="3.8" ry="2.9" fill="currentColor" stroke="none"/><path d="M9 18V3"/><path d="M9 3q7 2 6 8"/><path d="M9 7q7 2 6 8"/></svg><span id="div16Lbl"></span></button><button type="button" id="div32Btn" onclick="setSlotDiv(32)"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><ellipse cx="5.5" cy="18" rx="3.8" ry="2.9" fill="currentColor" stroke="none"/><path d="M9 18V3"/><path d="M9 3q7 2 6 8"/><path d="M9 7q7 2 6 8"/><path d="M9 11q7 2 6 8"/></svg><span id="div32Lbl"></span></button></div>
+          <button type="button" id="fillFlagBtn" onclick="toggleSlotFill()" class="px-2.5 py-1.5 rounded-xl bg-[#181f2e] border border-slate-700 font-bold text-slate-300">⚡ Fill: ปิด</button>
+          <button type="button" id="lockTempoBtn" onclick="toggleSlotLockTempo()" class="px-2.5 py-1.5 rounded-xl bg-[#181f2e] border border-slate-700 font-bold text-slate-300">🔓 ไม่ล็อค</button>
+          <div id="lockedBpmWrap" class="hidden items-center gap-1 bg-amber-950/50 border border-amber-500/40 rounded-xl px-2 py-1">
+            <span class="text-[11px] text-amber-300">BPM:</span>
+            <input id="lockedBpmInput" type="number" min="40" max="240" onchange="updateSlotLockedBpm(this.value)" class="w-12 bg-[#090c12] border border-slate-700 rounded-lg px-1.5 py-0.5 mono text-xs text-amber-300 text-center">
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <div id="colorPickerRow" class="flex items-center gap-1"></div>
+          <button type="button" id="edCopyBtn" onclick="copyCurrentRhythm()" class="px-2.5 py-1.5 rounded-xl bg-sky-950/80 hover:bg-sky-900 border border-sky-600/60 text-sky-200 font-semibold">📋 คัดลอก</button>
+          <button type="button" id="edPasteBtn" onclick="pasteRhythm()" class="px-2.5 py-1.5 rounded-xl bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-600/60 text-emerald-200 font-semibold">📥 วาง</button>
+          <button type="button" id="edClearBtn" onclick="clearCurrentSlotSteps()" class="px-2.5 py-1.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-700/60 text-rose-200 font-semibold">ล้าง</button>
+        </div>
+      </div>
+
+      <div id="seqGridWrap" class="flex-1 overflow-auto px-3 pb-3 space-y-1.5" style="min-height:180px"></div>
+
+      <div class="px-4 py-2.5 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400 shrink-0">
+        <span id="edHintTxt">แตะช่อง: เบา → กลาง → ดัง → ปิด</span>
+        <button type="button" id="edDoneBtn" onclick="closeM('editorModal')" class="px-5 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-xs">ตกลง</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 14-Voice Sample, Custom Voice Name & Choke Group Modal -->
+  <div id="sampleModal" class="fixed inset-0 z-40 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="bg-[#151a26] border border-slate-700/80 rounded-3xl w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 pt-4 pb-3 border-b border-slate-800/90 flex items-start justify-between gap-2 shrink-0">
+        <div>
+          <h2 id="sampleModalTitle" class="text-base font-extrabold text-white flex items-center gap-1.5">
+            <span>🥁</span><span>จัดการเสียงกลอง (14 ชิ้น)</span>
+          </h2>
+          <p id="sampleModalDesc" class="text-[11px] text-slate-400 mt-1 leading-relaxed">เปลี่ยนชื่อกลอง ตั้งกลุ่มตีซ้อน (0 = ซ้อนได้, 1+ = เลขเดียวกันตัดกัน) และเลือกไฟล์ WAV/MP3 แทนเสียงมาตรฐาน (บันทึกในเครื่องอัตโนมัติ)</p>
+        </div>
+        <button type="button" onclick="closeM('sampleModal')" class="w-8 h-8 rounded-xl bg-[#1f2636] hover:bg-slate-700 text-slate-300 font-bold shrink-0 flex items-center justify-center">✕</button>
+      </div>
+
+      <div id="sampleList" class="flex-1 overflow-y-auto p-3 space-y-2.5"></div>
+
+      <div class="px-4 py-3 border-t border-slate-800/90 flex items-center justify-between gap-2 shrink-0 bg-[#111520]">
+        <button type="button" id="sampleResetBtn" onclick="resetAllVoicesAndSamples()" class="px-3.5 py-2 rounded-xl bg-[#1f2636] hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-300">คืนค่าเสียงมาตรฐาน</button>
+        <button type="button" id="sampleDoneBtn" onclick="closeM('sampleModal')" class="px-6 py-2 rounded-xl bg-[#0ea5e9] hover:bg-sky-400 text-slate-950 text-xs font-extrabold shadow">ตกลง</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bundled .bm7 Preset Export & Import Modal -->
+  <div id="presetModal" class="fixed inset-0 z-40 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="bg-[#151a26] border border-slate-700/80 rounded-3xl w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3.5 border-b border-slate-800 flex items-center justify-between shrink-0">
+        <h2 id="presetTitle" class="text-sm font-extrabold text-white">📤 แชร์พรีเซ็ต (.bm7)</h2>
+        <button type="button" onclick="closeM('presetModal')" class="w-8 h-8 rounded-xl bg-[#1f2636] hover:bg-slate-700 text-slate-300 font-bold">✕</button>
+      </div>
+      <div id="presetBody" class="p-4 space-y-3 overflow-y-auto text-xs"></div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="fixed inset-0 z-40 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="bg-[#151a26] border border-slate-700/80 rounded-3xl w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3.5 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <h2 id="settingsTitleLbl" class="text-sm font-extrabold text-white truncate">⚙️ ตั้งค่า Bm7studio</h2>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <a id="presetUpdateLinkBtn"
+             href="https://youtu.be/6zHevnCAc5M?si=zNdowb-pI-NiDAnA"
+             target="_blank"
+             rel="noopener noreferrer"
+             class="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 active:scale-95 border border-amber-500/50 text-amber-200 text-[11px] font-bold whitespace-nowrap transition">
+            พรีเซ็ต/อัพเดท
+          </a>
+          <button type="button" onclick="closeM('settingsModal')" class="w-8 h-8 rounded-xl bg-[#1f2636] hover:bg-slate-700 text-slate-300 font-bold shrink-0">✕</button>
+        </div>
+      </div>
+      <div class="p-4 space-y-3 overflow-y-auto text-xs">
+        <!-- Thai / English Language Switcher -->
+        <div class="bg-[#0e131e] border border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-2">
+          <span id="langLabelTxt" class="font-bold text-slate-200">ภาษา (Language)</span>
+          <div class="grid grid-cols-2 gap-1.5 w-36">
+            <button type="button" id="langBtn_th" onclick="setLanguage('th')" class="px-2.5 py-1.5 rounded-xl border font-bold text-xs transition">ไทย</button>
+            <button type="button" id="langBtn_en" onclick="setLanguage('en')" class="px-2.5 py-1.5 rounded-xl border font-bold text-xs transition">EN</button>
+          </div>
+        </div>
+
+        <!-- 14 Voices Manager Entry -->
+        <button type="button" onclick="goSet('samples')" class="w-full text-left px-3.5 py-3 rounded-2xl bg-[#0e131e] hover:bg-[#151c2c] border border-slate-700/80 text-sm font-bold flex items-center justify-between transition">
+          <span id="setVoicesLbl">🥁 จัดการเสียงกลอง (14 ชิ้น)</span>
+          <span id="setVoicesSub" class="text-[11px] text-sky-300 font-semibold">ชื่อ • กลุ่มตัดซ้อน • WAV/MP3</span>
+        </button>
+
+        <!-- Bundled .bm7 Preset Share & Load -->
+        <div class="bg-[#0e131e] border border-slate-800 rounded-2xl p-3 space-y-2">
+          <div id="setPresetLbl" class="font-bold text-slate-200">พรีเซ็ตแพทเทิร์น + ไฟล์แซมปลิ้งเสียง (.bm7)</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="setShareBtn" onclick="goSet('share')" class="px-3 py-2.5 rounded-xl bg-orange-600/20 hover:bg-orange-600/30 border border-orange-500/50 text-orange-200 font-bold text-center transition">📤 แชร์พรีเซ็ต</button>
+            <button type="button" id="setLoadBtn" onclick="goSet('load')" class="px-3 py-2.5 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/50 text-sky-200 font-bold text-center transition">📥 โหลดพรีเซ็ต</button>
+          </div>
+        </div>
+
+        <!-- MIDI & Footswitch Entry with Glowing Green LED -->
+        <button type="button" id="settingsMidiBtn" onclick="goSet('midi')" class="w-full text-left px-3.5 py-3 rounded-2xl bg-[#0e131e] border border-slate-700/80 text-sm font-bold flex items-center justify-between transition-all">
+          <span id="setMidiLbl">🎹 MIDI & ฟุตสวิตช์</span>
+          <span class="flex items-center gap-2">
+            <span id="mvStatusTxt" class="text-[11px] text-slate-400 font-normal">ยังไม่เชื่อมต่อ</span>
+            <span id="mvDot" class="inline-block w-2.5 h-2.5 rounded-full bg-slate-500 transition-all"></span>
+          </span>
+        </button>
+
+        <!-- Slot Switch Timing -->
+        <div class="bg-[#0e131e] border border-slate-800 rounded-2xl p-3 space-y-2">
+          <div id="setSwitchLbl" class="font-bold text-slate-200">จังหวะการเปลี่ยนช่อง (Slot Switch)</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="swBarBtn" onclick="setSwitchMode(true)" class="px-3 py-2 rounded-xl border font-semibold">จบห้อง (Bar End)</button>
+            <button type="button" id="swNowBtn" onclick="setSwitchMode(false)" class="px-3 py-2 rounded-xl border font-semibold">เปลี่ยนทันที (Instant)</button>
+          </div>
+        </div>
+
+        <!-- Count-in -->
+        <div class="bg-[#0e131e] border border-slate-800 rounded-2xl p-3 space-y-2">
+          <div id="countInLbl" class="font-bold text-slate-200"></div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="countOffBtn" onclick="setCountIn(false)"></button>
+            <button type="button" id="countOnBtn" onclick="setCountIn(true)"></button>
+          </div>
+          <div class="flex items-center gap-2">
+            <label id="countSoundLbl" for="countSoundSel" class="text-slate-400 shrink-0"></label>
+            <select id="countSoundSel" onchange="setCountInSound(this.value)" class="flex-1 min-w-0 bg-[#090c12] border border-slate-700 rounded-lg px-2 py-2 text-slate-100 font-semibold"></select>
+            <button type="button" id="countTestBtn" onclick="triggerSound(S.countInSound, 3)" class="px-3 py-2 rounded-lg bg-[#181f2e] border border-slate-700 text-cyan-300 font-semibold shrink-0"></button>
+          </div>
+        </div>
+
+        <!-- Exclusive Stop Modes -->
+        <div class="bg-[#0e131e] border border-slate-800 rounded-2xl p-3 space-y-2">
+          <div id="setStopModeLbl" class="font-bold text-slate-200">โหมดการสั่งหยุดบนปุ่มจังหวะ (Exclusive Stop Mode)</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" id="stopMode_none" onclick="setStopMode('none')" class="px-2.5 py-2 rounded-xl border font-semibold text-left">1. ไม่หยุด (แตะซ้ำเล่นต่อ)</button>
+            <button type="button" id="stopMode_samePad" onclick="setStopMode('samePad')" class="px-2.5 py-2 rounded-xl border font-semibold text-left">2. แตะช่องเดิมเพื่อหยุด</button>
+            <button type="button" id="stopMode_doubleTap" onclick="setStopMode('doubleTap')" class="px-2.5 py-2 rounded-xl border font-semibold text-left">3. แตะ 2 ครั้งติดเพื่อหยุด</button>
+            <button type="button" id="stopMode_hold" onclick="setStopMode('hold')" class="px-2.5 py-2 rounded-xl border font-semibold text-left">4. กดค้างเพื่อหยุด</button>
+          </div>
+          <div id="samePadTimingWrap" class="hidden pt-1 flex items-center justify-between gap-2">
+            <span id="samePadTimingLbl" class="text-slate-400">จังหวะหยุดเมื่อแตะช่องเดิม:</span>
+            <button type="button" id="samePadBarBtn" onclick="toggleSamePadAtBarEnd()" class="px-2.5 py-1 rounded-lg bg-[#181f2e] border border-slate-700 text-cyan-300 font-semibold">หยุดทันที</button>
+          </div>
+          <div id="holdSecWrap" class="hidden pt-1 flex items-center justify-between gap-2">
+            <span id="holdSecLbl" class="text-slate-400">เวลากดค้าง (วินาที):</span>
+            <input id="holdSecInput" type="number" step="0.1" min="0.2" max="3.0" value="0.6" onchange="updateHoldSec(this.value)" class="w-16 bg-[#090c12] border border-slate-700 rounded-lg px-2 py-1 mono text-center text-amber-300">
+          </div>
+        </div>
+
+        <!-- Factory Reset -->
+        <div class="bg-[#0e131e] border border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-2">
+          <div>
+            <div id="resetTitleLbl" class="font-bold text-slate-200">รีเซ็ตข้อมูลแอปทั้งหมด</div>
+            <div id="resetDescLbl" class="text-[11px] text-slate-400">คืนค่าโรงงานและล้างข้อมูลเก่า</div>
+          </div>
+          <button type="button" id="resetBtnLbl" onclick="factoryReset()" class="px-3 py-2 rounded-xl bg-rose-950 hover:bg-rose-900 border border-rose-700 text-rose-200 font-bold whitespace-nowrap">รีเซ็ต</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MIDI & Footswitch Modal -->
+  <div id="midiModal" class="fixed inset-0 z-40 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="bg-[#151a26] border border-slate-700/80 rounded-3xl w-full max-w-lg max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3.5 border-b border-slate-800 flex items-center justify-between shrink-0">
+        <h2 id="midiModalTitle" class="text-sm font-extrabold text-white">🎹 ตั้งค่า MIDI & ฟุตสวิตช์</h2>
+        <button type="button" onclick="closeM('midiModal')" class="w-8 h-8 rounded-xl bg-[#1f2636] hover:bg-slate-700 text-slate-300 font-bold">✕</button>
+      </div>
+      <div class="p-3.5 space-y-3 overflow-y-auto text-xs">
+        <div class="bg-[#0e131e] border border-slate-800 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
+          <span id="midiTxt" class="text-xs text-slate-200 flex-1 min-w-[180px]">พร้อมรับสัญญาณ Keyboard/HID — กดปุ่มขวาเพื่อเชื่อม MIDI</span>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button type="button" id="midiConnectBtn" onclick="initMIDI()" class="px-3 py-2 rounded-xl bg-blue-600 text-white font-semibold text-xs whitespace-nowrap flex items-center gap-2 border border-blue-400/30 transition-all">
+              <span id="midiBtnLed" class="w-2.5 h-2.5 rounded-full bg-slate-300/70 transition-all"></span>
+              <span id="midiBtnTxt">🔍 เชื่อมต่อ MIDI</span>
+            </button>
+            <button type="button" id="midiClearBtn" onclick="clearAllMidi()" class="px-3 py-2 rounded-xl bg-red-950/80 hover:bg-red-900 text-red-200 border border-red-700/60 font-semibold text-xs whitespace-nowrap">🗑 ล้างค่า MIDI</button>
+            <button type="button" id="midiResetBtn" onclick="resetDefaultPedals()" class="px-2.5 py-2 rounded-xl bg-[#181f2e] hover:bg-slate-700 text-slate-300 border border-slate-700 font-semibold text-xs whitespace-nowrap">↺ ค่าเริ่มต้น</button>
+          </div>
+        </div>
+
+        <div class="bg-[#090c12] border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between">
+          <span id="midiLastLbl" class="text-slate-400">สัญญาณล่าสุด:</span>
+          <span id="midiMon" class="mono text-cyan-300 font-bold">รอรับสัญญาณ...</span>
+        </div>
+
+        <div id="pedalList" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+'use strict';
+
+/* Safe DOM helper */
+function $(id) {
+  return document.getElementById(id);
+}
+
+/* ---------- 14 Drum & Latin Percussion Voices ---------- */
+const INST = [
+  { id: 'kick',     name: 'Kick (กระเดื่อง)',          enName: 'Kick',         short: 'KICK',  color: '#ef4444', defVol: 1.00, defChoke: 0 },
+  { id: 'snare',    name: 'Snare (สแนร์)',            enName: 'Snare',        short: 'SNARE', color: '#f97316', defVol: 0.90, defChoke: 0 },
+  { id: 'chh',      name: 'Closed Hi-Hat (ไฮแฮทปิด)', enName: 'Closed HH',    short: 'CHH',   color: '#eab308', defVol: 0.70, defChoke: 1 },
+  { id: 'ohh',      name: 'Open Hi-Hat (ไฮแฮทเปิด)',  enName: 'Open HH',      short: 'OHH',   color: '#facc15', defVol: 0.70, defChoke: 1 },
+  { id: 'ltom',     name: 'Low Tom (ทอมต่ำ)',           enName: 'Low Tom',      short: 'LTOM',  color: '#22d3ee', defVol: 0.85, defChoke: 0 },
+  { id: 'htom',     name: 'High Tom (ทอมสูง)',          enName: 'High Tom',     short: 'HTOM',  color: '#38bdf8', defVol: 0.85, defChoke: 0 },
+  { id: 'crash',    name: 'Crash (แฉแครช)',            enName: 'Crash',        short: 'CRASH', color: '#a855f7', defVol: 0.80, defChoke: 0 },
+  { id: 'ride',     name: 'Ride (แฉไรด์)',              enName: 'Ride',         short: 'RIDE',  color: '#c084fc', defVol: 0.78, defChoke: 0 },
+  { id: 'clap',     name: 'Hand Clap (ปรบมือ)',        enName: 'Hand Clap',    short: 'CLAP',  color: '#f472b6', defVol: 0.82, defChoke: 0 },
+  { id: 'rim',      name: 'Rimshot (ริมช็อต)',          enName: 'Rimshot',      short: 'RIM',   color: '#fb7185', defVol: 0.80, defChoke: 0 },
+  { id: 'conga',    name: 'Conga (คองก้า)',             enName: 'Conga',        short: 'CONGA', color: '#fb923c', defVol: 0.86, defChoke: 0 },
+  { id: 'bongo',    name: 'Bongo (บองโก้)',             enName: 'Bongo',        short: 'BONGO', color: '#4ade80', defVol: 0.84, defChoke: 0 },
+  { id: 'cowbell',  name: 'Cowbell (คาวเบลล์)',         enName: 'Cowbell',      short: 'COWBL', color: '#f59e0b', defVol: 0.80, defChoke: 0 },
+  { id: 'shaker',   name: 'Shaker (เชคเกอร์)',          enName: 'Shaker',       short: 'SHKR',  color: '#34d399', defVol: 0.75, defChoke: 0 }
+];
+
+const FOOTER_SAMPLER_ID = 'footer_sampler';
+
+/* 2x2 Pad Color Themes */
+const THEMES = [
+  {
+    id: 'orange',
+    bg: 'from-[#28160c] via-[#171014] to-[#0c0e14]',
+    border: '#f97316',
+    badgeBg: 'bg-[#f97316] text-slate-950',
+    dot: '#f97316',
+    glow: 'rgba(249, 115, 22, 0.78)',
+    inner: 'rgba(249, 115, 22, 0.2)'
+  },
+  {
+    id: 'cyan',
+    bg: 'from-[#0b232b] via-[#0d151e] to-[#0c0e14]',
+    border: '#06b6d4',
+    badgeBg: 'bg-[#0891b2] text-white',
+    dot: '#22d3ee',
+    glow: 'rgba(6, 182, 212, 0.78)',
+    inner: 'rgba(6, 182, 212, 0.2)'
+  },
+  {
+    id: 'emerald',
+    bg: 'from-[#0b241b] via-[#0d1619] to-[#0c0e14]',
+    border: '#10b981',
+    badgeBg: 'bg-[#059669] text-white',
+    dot: '#34d399',
+    glow: 'rgba(16, 185, 129, 0.78)',
+    inner: 'rgba(16, 185, 129, 0.2)'
+  },
+  {
+    id: 'purple',
+    bg: 'from-[#21102e] via-[#14101e] to-[#0c0e14]',
+    border: '#a855f7',
+    badgeBg: 'bg-[#9333ea] text-white',
+    dot: '#c084fc',
+    glow: 'rgba(168, 85, 247, 0.78)',
+    inner: 'rgba(168, 85, 247, 0.2)'
+  },
+  {
+    id: 'rose',
+    bg: 'from-[#290f1a] via-[#171018] to-[#0c0e14]',
+    border: '#f43f5e',
+    badgeBg: 'bg-[#e11d48] text-white',
+    dot: '#fb7185',
+    glow: 'rgba(244, 63, 94, 0.78)',
+    inner: 'rgba(244, 63, 94, 0.2)'
+  }
+];
+
+const PEDAL_ACTIONS = [
+  { id: 'slot0',    labelTh: 'ช่อง 1 (Pad 1)',               labelEn: 'Slot 1 (Pad 1)',       defKey: '1', defMidi: 'note:36' },
+  { id: 'slot1',    labelTh: 'ช่อง 2 (Pad 2)',               labelEn: 'Slot 2 (Pad 2)',       defKey: '2', defMidi: 'note:38' },
+  { id: 'slot2',    labelTh: 'ช่อง 3 (Pad 3)',               labelEn: 'Slot 3 (Pad 3)',       defKey: '3', defMidi: 'note:42' },
+  { id: 'slot3',    labelTh: 'ช่อง 4 (Pad 4)',               labelEn: 'Slot 4 (Pad 4)',       defKey: '4', defMidi: 'note:46' },
+  { id: 'sampler',  labelTh: 'แพดแซมปลิ้ง (Sampling Pad)',   labelEn: 'Sampling Pad',         defKey: 's', defMidi: 'note:48' },
+  { id: 'playstop', labelTh: 'เล่น / หยุด (Play/Stop)',      labelEn: 'Play / Stop (Toggle)', defKey: ' ', defMidi: 'cc:64' },
+  { id: 'tap',      labelTh: 'แท็ปเทมโป้ (Tap Tempo)',      labelEn: 'Tap Tempo',            defKey: 't', defMidi: 'cc:65' }
+];
+
+const STORAGE_KEY = 'bm7studio_drum_v8';
+
+/* ---------- State Normalization & Persistence ---------- */
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function normVel(v) {
+  const n = Number(v) || 0;
+  if (n < 0) return 0;
+  if (n > 3) return 3;
+  return Math.round(n);
+}
+
+function clampChokeGroup(v) {
+  const n = parseInt(v, 10);
+  if (isNaN(n) || n < 0) return 0;
+  return n > 99 ? 99 : n;
+}
+
+function clampHoldSec(v) {
+  const n = parseFloat(v);
+  if (isNaN(n) || n < 0.2) return 0.6;
+  return n > 3.0 ? 3.0 : Math.round(n * 10) / 10;
+}
+
+function normalizeStopMode(mode, obj) {
+  if (mode === 'none' || mode === 'samePad' || mode === 'doubleTap' || mode === 'hold') {
+    return mode;
+  }
+  if (obj && obj.tapAgainStops) return 'samePad';
+  return 'samePad';
+}
+
+function defVoiceNames() {
+  const obj = {};
+  INST.forEach(i => { obj[i.id] = ''; });
+  return obj;
+}
+
+function defChokeGroups() {
+  const obj = {};
+  INST.forEach(i => { obj[i.id] = clampChokeGroup(i.defChoke); });
+  return obj;
+}
+
+function defVols() {
+  const obj = {};
+  INST.forEach(i => { obj[i.id] = i.defVol; });
+  return obj;
+}
+
+// ความละเอียดภายใน = เขบ็ต 3 ชั้น (32 ช่องต่อห้อง) สูงสุด 2 ห้อง
+const BAR_TICKS = 32;
+const MAX_TICKS = 64;
+
+// แปลงแถวโน้ตเป็น 64 ช่อง (ข้อมูลเก่า = เขบ็ต 2 ชั้น 8 หรือ 16 สเต็ป)
+function toTicks(src, isNew, oldCount) {
+  const out = Array(MAX_TICKS).fill(0);
+  if (!src) return out;
+  if (isNew) {
+    for (let t = 0; t < MAX_TICKS; t++) out[t] = normVel(+(src[t] || 0));
+  } else {
+    for (let j = 0; j < 16; j++) out[j * 2] = normVel(+(src[oldCount === 8 ? j % 8 : j] || 0));
+  }
+  return out;
+}
+
+function applyMeter(slot, bars, div) {
+  slot.bars = +bars === 2 ? 2 : 1;
+  slot.div = [8, 16, 32].includes(+div) ? +div : 16;
+}
+
+function emptySteps() {
+  const obj = {};
+  INST.forEach(i => { obj[i.id] = Array(MAX_TICKS).fill(0); });
+  return obj;
+}
+
+function makeDefaultSlot(idx) {
+  const names = ['จังหวะ 1', 'จังหวะ 2', 'จังหวะ 3', 'จังหวะ 4'];
+  const colors = ['orange', 'cyan', 'emerald', 'purple'];
+  return {
+    name: names[idx] || ('จังหวะ ' + (idx + 1)),
+    color: colors[idx % colors.length],
+    bars: 1,
+    div: 16,
+    lockTempo: idx === 2,
+    lockedBpm: idx === 2 ? 82 : 125,
+    isFill: idx === 3,
+    steps: emptySteps()
+  };
+}
+
+function normalizePedal(m, idx) {
+  const def = PEDAL_ACTIONS[idx] || { id: 'slot0', defKey: '', defMidi: '' };
+  return {
+    action: (m && typeof m.action === 'string' && m.action) ? (m.action === 'stop' ? 'playstop' : m.action) : def.id,
+    key: (m && typeof m.key === 'string') ? m.key : def.defKey,
+    midi: (m && typeof m.midi === 'string') ? m.midi : def.defMidi
+  };
+}
+
+function makeDefaultState() {
+  return {
+    lang: 'th',
+    bank: 2,
+    tempo: 125,
+    active: 0,
+    queued: null,
+    atBarEnd: true,
+    stopMode: 'samePad',
+    samePadAtBarEnd: false,
+    holdStopSec: 0.6,
+    countIn: false,
+    countInSound: 'rim',
+    samplerName: 'SAMPLER',
+    samplerVol: 1.0,
+    voiceNames: defVoiceNames(),
+    chokeGroups: defChokeGroups(),
+    vol: defVols(),
+    pedals: PEDAL_ACTIONS.map((_, idx) => normalizePedal(null, idx)),
+    banks: [0, 1, 2, 3].map(() => ({
+      slots: [0, 1, 2, 3].map(i => makeDefaultSlot(i))
+    }))
+  };
+}
+
+let S = makeDefaultState();
+let saveTimer = null;
+
+function loadState() {
+  try {
+    let raw = null;
+    try {
+      raw = localStorage.getItem(STORAGE_KEY);
+    } catch (storageErr) {
+      raw = null;
+    }
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.banks)) return;
+
+    S.lang = parsed.lang === 'en' ? 'en' : 'th';
+    S.bank = Math.max(0, Math.min(3, parsed.bank | 0));
+    S.tempo = Math.max(40, Math.min(240, Number(parsed.tempo) || 125));
+    S.active = Math.max(0, Math.min(3, parsed.active | 0));
+    S.atBarEnd = parsed.atBarEnd !== undefined ? !!parsed.atBarEnd : true;
+    S.stopMode = normalizeStopMode(parsed.stopMode, parsed);
+    S.samePadAtBarEnd = !!parsed.samePadAtBarEnd;
+    S.holdStopSec = clampHoldSec(parsed.holdStopSec);
+    S.countIn = !!parsed.countIn;
+    if (INST.some(i => i.id === parsed.countInSound)) S.countInSound = parsed.countInSound;
+
+    if (typeof parsed.samplerName === 'string' && parsed.samplerName.trim()) {
+      S.samplerName = parsed.samplerName.trim().slice(0, 24);
+    }
+    if (typeof parsed.samplerVol === 'number' && !isNaN(parsed.samplerVol)) {
+      S.samplerVol = Math.max(0, Math.min(1.5, parsed.samplerVol));
+    }
+
+    if (parsed.voiceNames && typeof parsed.voiceNames === 'object') {
+      INST.forEach(i => {
+        if (typeof parsed.voiceNames[i.id] === 'string') {
+          S.voiceNames[i.id] = parsed.voiceNames[i.id].slice(0, 36);
+        }
+      });
+    }
+
+    if (parsed.chokeGroups && typeof parsed.chokeGroups === 'object') {
+      INST.forEach(i => {
+        if (parsed.chokeGroups[i.id] !== undefined) {
+          S.chokeGroups[i.id] = clampChokeGroup(parsed.chokeGroups[i.id]);
+        }
+      });
+    }
+
+    if (parsed.vol && typeof parsed.vol === 'object') {
+      INST.forEach(i => {
+        if (typeof parsed.vol[i.id] === 'number' && !isNaN(parsed.vol[i.id])) {
+          S.vol[i.id] = Math.max(0, Math.min(1.5, parsed.vol[i.id]));
+        }
+      });
+    }
+
+    if (Array.isArray(parsed.pedals) && parsed.pedals.length) {
+      const byAction = {};
+      parsed.pedals.forEach(p => {
+        if (p && p.action) {
+          const actId = p.action === 'stop' ? 'playstop' : p.action;
+          byAction[actId] = p;
+        }
+      });
+      S.pedals = PEDAL_ACTIONS.map((def, idx) => normalizePedal(byAction[def.id] || null, idx));
+    }
+
+    for (let b = 0; b < 4; b++) {
+      const srcBank = parsed.banks[b];
+      if (!srcBank || !Array.isArray(srcBank.slots)) continue;
+      for (let s = 0; s < 4; s++) {
+        const srcSlot = srcBank.slots[s];
+        if (!srcSlot) continue;
+        const dst = S.banks[b].slots[s];
+        dst.name = String(srcSlot.name || dst.name).slice(0, 40);
+        if (THEMES.some(t => t.id === srcSlot.color)) dst.color = srcSlot.color;
+        applyMeter(dst, srcSlot.bars, srcSlot.div);
+        dst.lockTempo = !!srcSlot.lockTempo;
+        dst.lockedBpm = Math.max(40, Math.min(240, Number(srcSlot.lockedBpm) || 125));
+        dst.isFill = !!srcSlot.isFill;
+        if (srcSlot.steps && typeof srcSlot.steps === 'object') {
+          INST.forEach(inst => {
+            const arr = srcSlot.steps[inst.id];
+            if (Array.isArray(arr)) {
+              dst.steps[inst.id] = toTicks(arr, !!srcSlot.bars, srcSlot.stepCount);
+            }
+          });
+        }
+      }
+    }
+  } catch (e) {
+    S = makeDefaultState();
+  }
+}
+
+function save() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(S));
+    } catch (e) {}
+  }, 120);
+}
+
+function flushSave() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(S));
+  } catch (e) {}
+}
+
+function getVoiceLabel(inst) {
+  const custom = S.voiceNames && S.voiceNames[inst.id];
+  if (custom && custom.trim()) return custom.trim();
+  return S.lang === 'en' ? inst.enName : inst.name;
+}
+
+function getVoiceShort(inst) {
+  const custom = S.voiceNames && S.voiceNames[inst.id];
+  if (custom && custom.trim()) return custom.trim().slice(0, 7).toUpperCase();
+  return inst.short;
+}
+
+/* ---------- IndexedDB for Custom Audio Samples ---------- */
+const IDB_NAME = 'bm7studio_samples_v8';
+const IDB_STORE = 'samples';
+const samples = {};
+
+function idbDo(mode, fn) {
+  return new Promise((resolve, reject) => {
+    try {
+      if (!window.indexedDB) {
+        resolve(null);
+        return;
+      }
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        try {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE);
+          }
+        } catch (err) {}
+      };
+      req.onsuccess = () => {
+        try {
+          const db = req.result;
+          const tx = db.transaction(IDB_STORE, mode);
+          const store = tx.objectStore(IDB_STORE);
+          const op = fn(store);
+          tx.oncomplete = () => resolve(op && op.result !== undefined ? op.result : true);
+          tx.onerror = () => reject(tx.error);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      req.onerror = () => reject(req.error);
+    } catch (e) {
+      reject(e);
+    }
+  });
+}
+
+async function loadSavedSamplesFromIDB() {
+  try {
+    const allIds = [...INST.map(i => i.id), FOOTER_SAMPLER_ID];
+    for (const keyId of allIds) {
+      const rec = await idbDo('readonly', store => store.get(keyId));
+      if (rec && rec.data) {
+        samples[keyId] = {
+          buffer: null,
+          data: rec.data,
+          name: rec.name || (keyId + '.wav'),
+          decoding: false
+        };
+      }
+    }
+  } catch (e) {}
+}
+
+/* ---------- Web Audio Engine + Choke Groups + Polyphonic Footer Sampler ---------- */
+let ctx = null;
+let noiseBuf = null;
+let masterGain = null;
+const activeVoicesByChoke = {};
+
+function ensureCtx() {
+  try {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        ctx = new AC({ latencyHint: 'interactive' });
+        masterGain = ctx.createGain();
+        masterGain.gain.value = 0.95;
+        masterGain.connect(ctx.destination);
+      }
+    }
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    if (ctx && !noiseBuf) {
+      const len = ctx.sampleRate * 1.5;
+      noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    }
+    if (ctx) {
+      const allIds = [...INST.map(i => i.id), FOOTER_SAMPLER_ID];
+      allIds.forEach(keyId => {
+        const rec = samples[keyId];
+        if (rec && rec.data && !rec.buffer && !rec.decoding) {
+          rec.decoding = true;
+          ctx.decodeAudioData(rec.data.slice(0))
+            .then(buf => {
+              rec.buffer = buf;
+              rec.decoding = false;
+              if (keyId === FOOTER_SAMPLER_ID) syncSamplerUI();
+            })
+            .catch(() => {
+              rec.decoding = false;
+            });
+        }
+      });
+    }
+  } catch (e) {}
+}
+
+function registerChokeStop(group, stopFn) {
+  if (!group || group <= 0) return;
+  if (!activeVoicesByChoke[group]) activeVoicesByChoke[group] = [];
+  activeVoicesByChoke[group].push(stopFn);
+}
+
+function triggerChokeGroup(group, time) {
+  if (!group || group <= 0) return;
+  const list = activeVoicesByChoke[group];
+  if (!list || !list.length) return;
+  while (list.length) {
+    const fn = list.pop();
+    try { fn(time); } catch (e) {}
+  }
+}
+
+/* Polyphonic One-Shot Trigger & 1.5s Hold Handler for the Bottom Footer Sampling Pad */
+let samplerFlashTimer = null;
+let samplerHoldTimer = null;
+let samplerHoldTriggered = false;
+
+function flashSamplerPadUI() {
+  const btn = $('footerSamplerBtn');
+  if (!btn) return;
+  btn.classList.remove('sampler-pad-hit');
+  void btn.offsetWidth;
+  btn.classList.add('sampler-pad-hit');
+  if (samplerFlashTimer) clearTimeout(samplerFlashTimer);
+  samplerFlashTimer = setTimeout(() => {
+    const el = $('footerSamplerBtn');
+    if (el) el.classList.remove('sampler-pad-hit');
+  }, 150);
+}
+
+function startSamplerHoldVisual() {
+  const bar = $('samplerHoldBar');
+  if (!bar) return;
+  bar.classList.remove('hidden', 'sampler-holding-bar');
+  void bar.offsetWidth;
+  bar.classList.add('sampler-holding-bar');
+}
+
+function stopSamplerHoldVisual() {
+  const bar = $('samplerHoldBar');
+  if (!bar) return;
+  bar.classList.remove('sampler-holding-bar');
+  bar.classList.add('hidden');
+}
+
+function onSamplerPointerDown(e) {
+  if (e && e.button !== undefined && e.button !== 0) return;
+  ensureCtx();
+  samplerHoldTriggered = false;
+  if (samplerHoldTimer) clearTimeout(samplerHoldTimer);
+  startSamplerHoldVisual();
+  samplerHoldTimer = setTimeout(() => {
+    samplerHoldTimer = null;
+    samplerHoldTriggered = true;
+    stopSamplerHoldVisual();
+    openSamplerModal();
+  }, 1500);
+}
+
+function onSamplerPointerUp(e) {
+  if (e && e.button !== undefined && e.button !== 0) return;
+  if (samplerHoldTimer) {
+    clearTimeout(samplerHoldTimer);
+    samplerHoldTimer = null;
+  }
+  stopSamplerHoldVisual();
+  if (samplerHoldTriggered) {
+    samplerHoldTriggered = false;
+    return;
+  }
+  triggerSamplerPad();
+}
+
+function onSamplerPointerCancel() {
+  if (samplerHoldTimer) {
+    clearTimeout(samplerHoldTimer);
+    samplerHoldTimer = null;
+  }
+  stopSamplerHoldVisual();
+  samplerHoldTriggered = false;
+}
+
+function triggerSamplerPad() {
+  flashSamplerPadUI();
+  try {
+    ensureCtx();
+    if (!ctx || !masterGain) return;
+    const t = ctx.currentTime;
+    const gainVal = Math.max(0, Math.min(1.5, S.samplerVol !== undefined ? S.samplerVol : 1.0));
+    if (gainVal <= 0.001) return;
+
+    const custom = samples[FOOTER_SAMPLER_ID];
+    if (custom && custom.buffer) {
+      // Polyphonic one-shot playback: creates a fresh source per trigger so rapid taps overlap cleanly
+      const src = ctx.createBufferSource();
+      src.buffer = custom.buffer;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(gainVal, t);
+      src.connect(g);
+      g.connect(masterGain);
+      src.start(t);
+      return;
+    }
+
+    // Default crisp percussive synth stab/chime when no custom WAV/MP3 is loaded yet
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(gainVal * 0.72, t);
+    out.connect(masterGain);
+
+    [523.25, 659.25, 1046.5].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = idx === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.015, t + 0.06);
+      g.gain.setValueAtTime(idx === 0 ? 0.55 : 0.35, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.29);
+    });
+  } catch (e) {}
+}
+
+function triggerSound(instId, velLevel = 2, when = null) {
+  try {
+    ensureCtx();
+    if (!ctx || !masterGain) return;
+    const t = when != null ? Math.max(ctx.currentTime, when) : ctx.currentTime;
+    const velGain = velLevel === 1 ? 0.45 : (velLevel === 3 ? 1.0 : 0.75);
+    const masterVol = (S.vol && S.vol[instId] !== undefined) ? S.vol[instId] : 0.85;
+    const gainVal = Math.max(0, Math.min(1.5, velGain * masterVol));
+    if (gainVal <= 0.001) return;
+
+    const grp = clampChokeGroup(S.chokeGroups && S.chokeGroups[instId]);
+    if (grp > 0) {
+      triggerChokeGroup(grp, t);
+    }
+
+    const custom = samples[instId];
+    if (custom && custom.buffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = custom.buffer;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(gainVal, t);
+      src.connect(g);
+      g.connect(masterGain);
+      src.start(t);
+
+      registerChokeStop(grp, (cutTime) => {
+        const ct = Math.max(ctx.currentTime, cutTime || ctx.currentTime);
+        g.gain.cancelScheduledValues(ct);
+        g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), ct);
+        g.gain.exponentialRampToValueAtTime(0.0001, ct + 0.012);
+        try { src.stop(ct + 0.015); } catch (e) {}
+      });
+      return;
+    }
+
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(gainVal, t);
+    out.connect(masterGain);
+
+    const stopFns = [];
+    const trackNode = (node, gNode) => {
+      stopFns.push((cutTime) => {
+        const ct = Math.max(ctx.currentTime, cutTime || ctx.currentTime);
+        if (gNode) {
+          gNode.gain.cancelScheduledValues(ct);
+          gNode.gain.setValueAtTime(Math.max(0.0001, gNode.gain.value), ct);
+          gNode.gain.exponentialRampToValueAtTime(0.0001, ct + 0.012);
+        }
+        try { node.stop(ct + 0.015); } catch (e) {}
+      });
+    };
+
+    if (instId === 'kick') {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(145, t);
+      osc.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+      g.gain.setValueAtTime(1.0, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+      osc.connect(g); g.connect(out);
+      osc.start(t); osc.stop(t + 0.35);
+      trackNode(osc, g);
+    } else if (instId === 'snare') {
+      const osc = ctx.createOscillator();
+      const og = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(195, t);
+      osc.frequency.exponentialRampToValueAtTime(95, t + 0.11);
+      og.gain.setValueAtTime(0.65, t);
+      og.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      osc.connect(og); og.connect(out);
+      osc.start(t); osc.stop(t + 0.17);
+      trackNode(osc, og);
+
+      if (noiseBuf) {
+        const n = ctx.createBufferSource();
+        n.buffer = noiseBuf;
+        const flt = ctx.createBiquadFilter();
+        flt.type = 'highpass';
+        flt.frequency.setValueAtTime(1100, t);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.85, t);
+        ng.gain.exponentialRampToValueAtTime(0.001, t + 0.21);
+        n.connect(flt); flt.connect(ng); ng.connect(out);
+        n.start(t); n.stop(t + 0.22);
+        trackNode(n, ng);
+      }
+    } else if (instId === 'chh' || instId === 'ohh') {
+      if (noiseBuf) {
+        const dur = instId === 'chh' ? 0.065 : 0.34;
+        const n = ctx.createBufferSource();
+        n.buffer = noiseBuf;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(6500, t);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.65, t);
+        ng.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        n.connect(hp); hp.connect(ng); ng.connect(out);
+        n.start(t); n.stop(t + dur + 0.01);
+        trackNode(n, ng);
+      }
+    } else if (instId === 'ltom' || instId === 'htom') {
+      const f0 = instId === 'ltom' ? 115 : 175;
+      const f1 = instId === 'ltom' ? 58 : 88;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f0, t);
+      osc.frequency.exponentialRampToValueAtTime(f1, t + 0.22);
+      g.gain.setValueAtTime(0.9, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      osc.connect(g); g.connect(out);
+      osc.start(t); osc.stop(t + 0.29);
+      trackNode(osc, g);
+    } else if (instId === 'crash' || instId === 'ride') {
+      if (noiseBuf) {
+        const dur = instId === 'crash' ? 0.75 : 0.45;
+        const freq = instId === 'crash' ? 4200 : 5400;
+        const n = ctx.createBufferSource();
+        n.buffer = noiseBuf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(freq, t);
+        bp.Q.setValueAtTime(1.2, t);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.75, t);
+        ng.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        n.connect(bp); bp.connect(ng); ng.connect(out);
+        n.start(t); n.stop(t + dur + 0.01);
+        trackNode(n, ng);
+      }
+    } else if (instId === 'clap') {
+      if (noiseBuf) {
+        [0, 0.012, 0.024].forEach((offset, idx) => {
+          const n = ctx.createBufferSource();
+          n.buffer = noiseBuf;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime(1500, t + offset);
+          bp.Q.setValueAtTime(1.5, t + offset);
+          const ng = ctx.createGain();
+          const dur = idx === 2 ? 0.18 : 0.04;
+          ng.gain.setValueAtTime(0.75, t + offset);
+          ng.gain.exponentialRampToValueAtTime(0.001, t + offset + dur);
+          n.connect(bp); bp.connect(ng); ng.connect(out);
+          n.start(t + offset); n.stop(t + offset + dur + 0.01);
+          trackNode(n, ng);
+        });
+      }
+    } else if (instId === 'rim') {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(480, t);
+      osc.frequency.exponentialRampToValueAtTime(220, t + 0.04);
+      g.gain.setValueAtTime(0.6, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+      osc.connect(g); g.connect(out);
+      osc.start(t); osc.stop(t + 0.06);
+      trackNode(osc, g);
+    } else if (instId === 'conga' || instId === 'bongo') {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      const f0 = instId === 'conga' ? 245 : 390;
+      const f1 = instId === 'conga' ? 155 : 265;
+      osc.frequency.setValueAtTime(f0, t);
+      osc.frequency.exponentialRampToValueAtTime(f1, t + 0.14);
+      g.gain.setValueAtTime(0.9, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+      osc.connect(g); g.connect(out);
+      osc.start(t); osc.stop(t + 0.2);
+      trackNode(osc, g);
+    } else if (instId === 'cowbell') {
+      [540, 800].forEach(freq => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(freq, t);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(700, t);
+        g.gain.setValueAtTime(0.35, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        osc.connect(bp); bp.connect(g); g.connect(out);
+        osc.start(t); osc.stop(t + 0.19);
+        trackNode(osc, g);
+      });
+    } else if (instId === 'shaker') {
+      if (noiseBuf) {
+        const n = ctx.createBufferSource();
+        n.buffer = noiseBuf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(6200, t);
+        bp.Q.setValueAtTime(2.2, t);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.6, t);
+        ng.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+        n.connect(bp); bp.connect(ng); ng.connect(out);
+        n.start(t); n.stop(t + 0.12);
+        trackNode(n, ng);
+      }
+    }
+
+    if (grp > 0 && stopFns.length) {
+      registerChokeStop(grp, (cutTime) => {
+        stopFns.forEach(fn => fn(cutTime));
+      });
+    }
+  } catch (e) {}
+}
+
+/* ---------- Footer Sampling Pad UI & Management ---------- */
+function syncSamplerUI() {
+  const isEn = S.lang === 'en';
+  const rec = samples[FOOTER_SAMPLER_ID];
+  const hasCustom = !!(rec && rec.data);
+  const label = (S.samplerName && S.samplerName.trim()) ? S.samplerName.trim() : 'SAMPLER';
+  const subText = hasCustom
+    ? rec.name
+    : (isEn ? 'Built-in Synth FX' : 'เสียงมาตรฐาน');
+  const volPct = Math.round(((S.samplerVol !== undefined) ? S.samplerVol : 1.0) * 100);
+
+  if ($('samplerPadTitle')) $('samplerPadTitle').textContent = label;
+  if ($('samplerPadSub')) $('samplerPadSub').textContent = subText;
+  if ($('footerSamplerBtn')) {
+    $('footerSamplerBtn').title = isEn
+      ? 'Tap to play • Hold 1.5s to load sample'
+      : 'แตะเพื่อเล่น • กดค้าง 1.5 วิ เพื่อโหลดเสียง';
+  }
+
+  if ($('samplerModalTitle')) {
+    $('samplerModalTitle').innerHTML = isEn
+      ? '<span>🎛️</span><span>Sampling Pad Settings</span>'
+      : '<span>🎛️</span><span>ตั้งค่าแพดแซมปลิ้ง (Sampling Pad)</span>';
+  }
+  if ($('samplerModalDesc')) {
+    $('samplerModalDesc').textContent = isEn
+      ? 'Load a WAV/MP3/OGG/M4A audio file to trigger live from the bottom pad or via MIDI / Footswitch.'
+      : 'โหลดไฟล์เสียง WAV/MP3/OGG/M4A สำหรับกดเล่นสดบนปุ่มด้านล่าง หรือควบคุมผ่าน MIDI / ฟุตสวิตช์';
+  }
+  if ($('samplerNameLbl')) $('samplerNameLbl').textContent = isEn ? 'Pad Label' : 'ชื่อปุ่มแพด (Pad Label)';
+  if ($('samplerNameInput')) $('samplerNameInput').value = label;
+  if ($('samplerFileHeader')) $('samplerFileHeader').textContent = isEn ? 'Loaded Audio Sample' : 'ไฟล์เสียงที่โหลดไว้';
+  if ($('samplerFileBadge')) {
+    $('samplerFileBadge').textContent = hasCustom
+      ? ('🎵 ' + rec.name)
+      : (isEn ? '🎹 Default Crash/Cymbal' : '🎹 เสียงเริ่มต้น (Crash/Cymbal)');
+  }
+  if ($('samplerTestBtnTxt')) $('samplerTestBtnTxt').textContent = isEn ? 'Preview' : 'ทดสอบเสียง';
+function triggerSamplerPad() {
+  flashSamplerPadUI();
+  try {
+    ensureCtx();
+    if (!ctx || !masterGain) return;
+    const t = ctx.currentTime;
+    const gainVal = Math.max(0, Math.min(1.5, S.samplerVol !== undefined ? S.samplerVol : 1.0));
+    if (gainVal <= 0.001) return;
+
+    const custom = samples[FOOTER_SAMPLER_ID];
+    if (custom && custom.buffer) {
+      // Polyphonic one-shot playback: creates a fresh source per trigger so rapid taps overlap cleanly
+      const src = ctx.createBufferSource();
+      src.buffer = custom.buffer;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(gainVal, t);
+      src.connect(g);
+      g.connect(masterGain);
+      src.start(t);
+      return;
+    }
+
+    // Default synthesized sound: crisp/punchy crash/cymbal hit with bright metallic shimmer & natural decay
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(gainVal * 0.92, t);
+    out.connect(masterGain);
+
+    // 1. Punchy transient attack (body thump + crisp stick/edge snap)
+    const punchOsc = ctx.createOscillator();
+    const punchGain = ctx.createGain();
+    punchOsc.type = 'triangle';
+    punchOsc.frequency.setValueAtTime(240, t);
+    punchOsc.frequency.exponentialRampToValueAtTime(68, t + 0.075);
+    punchGain.gain.setValueAtTime(0.85, t);
+    punchGain.gain.exponentialRampToValueAtTime(0.001, t + 0.095);
+    punchOsc.connect(punchGain);
+    punchGain.connect(out);
+    punchOsc.start(t);
+    punchOsc.stop(t + 0.1);
+
+    // 2. Metallic inharmonic cymbal bell & shimmer partials
+    const metallicFreqs = [392, 587.33, 830.61, 1174.66, 1661.22, 2489.02];
+    const shimmerBus = ctx.createBiquadFilter();
+    shimmerBus.type = 'highpass';
+    shimmerBus.frequency.setValueAtTime(2200, t);
+    const shimmerBusGain = ctx.createGain();
+    shimmerBusGain.gain.setValueAtTime(0.28, t);
+    shimmerBus.connect(shimmerBusGain);
+    shimmerBusGain.connect(out);
+
+    metallicFreqs.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = idx % 2 === 0 ? 'square' : 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.96, t + 0.65);
+      const decay = 0.22 + idx * 0.08;
+      g.gain.setValueAtTime(0.24 / (1 + idx * 0.25), t);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + decay);
+      osc.connect(g);
+      g.connect(shimmerBus);
+      osc.start(t);
+      osc.stop(t + decay + 0.02);
+    });
+
+    // 3. Bright filtered noise wash for realistic crash sustain & natural tail
+    if (noiseBuf) {
+      const washSrc = ctx.createBufferSource();
+      washSrc.buffer = noiseBuf;
+
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(3400, t);
+
+      const presence = ctx.createBiquadFilter();
+      presence.type = 'peaking';
+      presence.frequency.setValueAtTime(7200, t);
+      presence.Q.setValueAtTime(1.1, t);
+      presence.gain.setValueAtTime(5.5, t);
+
+      const washGain = ctx.createGain();
+      washGain.gain.setValueAtTime(0.001, t);
+      washGain.gain.linearRampToValueAtTime(0.95, t + 0.006);
+      washGain.gain.exponentialRampToValueAtTime(0.26, t + 0.16);
+      washGain.gain.exponentialRampToValueAtTime(0.0008, t + 1.05);
+
+      washSrc.connect(hp);
+      hp.connect(presence);
+      presence.connect(washGain);
+      washGain.connect(out);
+
+      washSrc.start(t);
+      washSrc.stop(t + 1.08);
+    }
+  } catch (e) {}
+}
+  if ($('samplerVolLbl')) $('samplerVolLbl').textContent = isEn ? 'Sampler Volume' : 'ระดับความดัง (Volume)';
+  if ($('samplerVolTxt')) $('samplerVolTxt').textContent = volPct + '%';
+  if ($('samplerVolSlider')) $('samplerVolSlider').value = volPct;
+  if ($('samplerMidiShortcutTitle')) {
+    $('samplerMidiShortcutTitle').textContent = isEn ? 'MIDI & Keyboard Control' : 'การควบคุมผ่าน MIDI / คีย์บอร์ด';
+  }
+  if ($('samplerOpenMidiBtn')) {
+    $('samplerOpenMidiBtn').textContent = isEn ? '🎹 MIDI Map' : '🎹 ตั้งค่า MIDI';
+  }
+  if ($('samplerResetBtn')) $('samplerResetBtn').textContent = isEn ? 'Reset Default' : 'คืนค่าเริ่มต้น';
+  if ($('samplerDoneBtn')) $('samplerDoneBtn').textContent = isEn ? 'Done' : 'ตกลง';
+
+  const samplerPedal = S.pedals && S.pedals.find(p => p.action === 'sampler');
+  if ($('samplerMidiBindInfo') && samplerPedal) {
+    const keyLbl = samplerPedal.key === ' ' ? 'SPACE' : (samplerPedal.key ? samplerPedal.key.toUpperCase() : '—');
+    const midiLbl = samplerPedal.midi || (isEn ? 'None' : 'ไม่ได้ตั้ง');
+    $('samplerMidiBindInfo').textContent = `MIDI: ${midiLbl} • Key: ${keyLbl}`;
+  }
+}
+
+function openSamplerModal() {
+  syncSamplerUI();
+  openM('samplerModal');
+}
+
+function updateSamplerName(val) {
+  S.samplerName = String(val || '').trim().slice(0, 24) || 'SAMPLER';
+  if ($('samplerPadTitle')) $('samplerPadTitle').textContent = S.samplerName;
+  save();
+}
+
+function setSamplerVol(pct) {
+  const v = Math.max(0, Math.min(1.5, (parseInt(pct, 10) || 0) / 100));
+  S.samplerVol = v;
+  if ($('samplerVolTxt')) $('samplerVolTxt').textContent = Math.round(v * 100) + '%';
+  save();
+}
+
+async function uploadFooterSamplerFile(e) {
+  const file = e.target && e.target.files && e.target.files[0];
+  if (!file) return;
+  try {
+    ensureCtx();
+    const arrBuf = await file.arrayBuffer();
+    let decoded = null;
+    if (ctx) {
+      decoded = await ctx.decodeAudioData(arrBuf.slice(0));
+    }
+    samples[FOOTER_SAMPLER_ID] = { buffer: decoded, data: arrBuf, name: file.name, decoding: false };
+    await idbDo('readwrite', store => store.put({ data: arrBuf, name: file.name }, FOOTER_SAMPLER_ID));
+    syncSamplerUI();
+    triggerSamplerPad();
+    toast(S.lang === 'en' ? ('Loaded sampler "' + file.name + '"') : ('โหลดเสียงแพด "' + file.name + '" สำเร็จ'));
+  } catch (err) {
+    toast(S.lang === 'en' ? 'Could not decode audio file' : 'ไม่สามารถอ่านไฟล์เสียงนี้ได้');
+  }
+}
+
+async function clearFooterSamplerFile() {
+  delete samples[FOOTER_SAMPLER_ID];
+  try {
+    await idbDo('readwrite', store => store.delete(FOOTER_SAMPLER_ID));
+  } catch (e) {}
+  syncSamplerUI();
+  toast(S.lang === 'en' ? 'Reverted sampler to built-in FX' : 'คืนค่าเสียงมาตรฐานให้แพดแซมปลิ้งแล้ว');
+}
+
+async function resetFooterSampler() {
+  delete samples[FOOTER_SAMPLER_ID];
+  try {
+    await idbDo('readwrite', store => store.delete(FOOTER_SAMPLER_ID));
+  } catch (e) {}
+  S.samplerName = 'SAMPLER';
+  S.samplerVol = 1.0;
+  syncSamplerUI();
+  save();
+  toast(S.lang === 'en' ? 'Reset Sampling Pad' : 'คืนค่าเริ่มต้นแพดแซมปลิ้งแล้ว');
+}
+
+/* ---------- Lookahead Sequencer Engine, Tempo Lock & Targeted Blink ---------- */
+const LOOKAHEAD_MS = 22;
+const SCHEDULE_AHEAD_SEC = 0.09;
+
+let playing = false;
+let curStep = 0;
+let countLeft = 0; // ช่องนับเข้าที่เหลือ
+let liveTempo = 125;
+let nextNoteTime = 0;
+let schedulerTimer = null;
+let uiRafId = null;
+let prevActiveSlot = 0;
+let editingSlotIdx = 0;
+let presetMode = 'share';
+
+let lastPadTapIdx = -1;
+let lastPadTapTime = 0;
+let holdTimer = null;
+let holdTriggered = false;
+let pendingSamePadStop = false;
+
+let lastUiStep = -1;
+let lastUiBeat = -1;
+let lastUiSlot = -1;
+let lastUiPlaying = false;
+let queuedVisualEvents = [];
+
+function slotSteps(slot) {
+  return (slot && slot.bars === 2 ? 2 : 1) * BAR_TICKS;
+}
+
+function slotHasNotes(slot) {
+  if (!slot || !slot.steps) return false;
+  return INST.some(inst => {
+    const arr = slot.steps[inst.id];
+    return Array.isArray(arr) && arr.slice(0, slotSteps(slot)).some(v => normVel(v) > 0);
+  });
+}
+
+function getSlot(idx = S.active) {
+  const bank = S.banks[S.bank] || S.banks[0];
+  return bank.slots[idx] || bank.slots[0];
+}
+
+function applySlotTempoOnEnter(idx, forceInitial = false) {
+  const slot = getSlot(idx);
+  if (!slot) return;
+  if (slot.lockTempo) {
+    liveTempo = Math.max(40, Math.min(240, Number(slot.lockedBpm) || 125));
+    S.tempo = liveTempo;
+  } else if (forceInitial) {
+    liveTempo = Math.max(40, Math.min(240, Number(S.tempo) || 125));
+  } else {
+    S.tempo = liveTempo;
+  }
+  syncTempo();
+}
+
+function syncTempo() {
+  const bpm = Math.max(40, Math.min(240, Math.round(liveTempo)));
+  liveTempo = bpm;
+  if ($('bpmVal')) $('bpmVal').textContent = bpm;
+  if ($('tempoSlider')) $('tempoSlider').value = bpm;
+}
+
+function onSliderTempo(val) {
+  const bpm = Math.max(40, Math.min(240, parseInt(val, 10) || 125));
+  liveTempo = bpm;
+  S.tempo = bpm;
+  syncTempo();
+  save();
+}
+
+function nudgeTempo(delta) {
+  onSliderTempo(liveTempo + delta);
+}
+
+const tapTimes = [];
+function tapTempo() {
+  ensureCtx();
+  const now = performance.now();
+  if (tapTimes.length && now - tapTimes[tapTimes.length - 1] > 2000) {
+    tapTimes.length = 0;
+  }
+  tapTimes.push(now);
+  if (tapTimes.length > 5) tapTimes.shift();
+  if (tapTimes.length >= 2) {
+    let sum = 0;
+    for (let i = 1; i < tapTimes.length; i++) sum += tapTimes[i] - tapTimes[i - 1];
+    onSliderTempo(Math.round(60000 / (sum / (tapTimes.length - 1))));
+  }
+}
+
+function updateActiveSlotBlink() {
+  for (let i = 0; i < 4; i++) {
+    const card = $('slotCard_' + i);
+    if (!card) continue;
+    const isPlayingSlot = playing && S.active === i;
+    card.classList.toggle('slot-playing-blink', isPlayingSlot);
+    if (!isPlayingSlot) card.classList.remove('slot-beat-pulse');
+  }
+}
+
+function updateBeatDots(beat) {
+  if (beat === lastUiBeat) return;
+  lastUiBeat = beat;
+  const wrap = $('beatDots');
+  if (!wrap) return;
+  const dots = wrap.children;
+  for (let i = 0; i < dots.length; i++) {
+    dots[i].className = (beat >= 0 && i === beat)
+      ? 'w-2 h-2 rounded-full bg-[#ef4444] shadow-[0_0_8px_#ef4444] transition-all'
+      : 'w-2 h-2 rounded-full bg-[#242c3d] transition-all';
+  }
+}
+
+function pulseSlotBeat(slotIdx) {
+  const card = $('slotCard_' + slotIdx);
+  if (!card) return;
+  card.classList.remove('slot-beat-pulse');
+  void card.offsetWidth;
+  card.classList.add('slot-beat-pulse');
+  setTimeout(() => {
+    const el = $('slotCard_' + slotIdx);
+    if (el) el.classList.remove('slot-beat-pulse');
+  }, 85);
+}
+
+function flushVisualFrame() {
+  uiRafId = null;
+  if (!playing) {
+    updateBeatDots(-1);
+    highlightEditorColumn(-1);
+    updateActiveSlotBlink();
+    return;
+  }
+
+  if (lastUiSlot !== S.active || lastUiPlaying !== playing) {
+    lastUiSlot = S.active;
+    lastUiPlaying = playing;
+    updateActiveSlotBlink();
+  }
+
+  while (queuedVisualEvents.length) {
+    const ev = queuedVisualEvents.shift();
+    if (!ctx) continue;
+    const delayMs = Math.max(0, (ev.audioTime - ctx.currentTime) * 1000);
+    if (delayMs > 12) {
+      queuedVisualEvents.unshift(ev);
+      break;
+    }
+    updateBeatDots(ev.beat);
+    const pt = $('playTxt');
+    if (pt) pt.textContent = ev.count ? String(ev.count) : 'STOP';
+    if (ev.step !== lastUiStep) {
+      lastUiStep = ev.step;
+      highlightEditorColumn(ev.step);
+    }
+    if (ev.isDownbeat) {
+      pulseSlotBeat(ev.slotIdx);
+    }
+  }
+
+  if (playing && (queuedVisualEvents.length > 0 || !uiRafId)) {
+    uiRafId = requestAnimationFrame(flushVisualFrame);
+  }
+}
+
+function scheduleVisualEvent(ev) {
+  queuedVisualEvents.push(ev);
+  if (!uiRafId) {
+    uiRafId = requestAnimationFrame(flushVisualFrame);
+  }
+}
+
+function scheduleAudioStep(stepToPlay, when) {
+  const activeIdx = S.active;
+  const slot = getSlot(activeIdx);
+  const totalSteps = slotSteps(slot);
+
+  for (let i = 0; i < INST.length; i++) {
+    const inst = INST[i];
+    const row = slot.steps[inst.id];
+    const vel = row ? normVel(row[stepToPlay]) : 0;
+    if (vel > 0) {
+      triggerSound(inst.id, vel, when);
+    }
+  }
+
+  scheduleVisualEvent({
+    audioTime: when,
+    step: stepToPlay,
+    beat: Math.floor((stepToPlay % BAR_TICKS) / 8),
+    slotIdx: activeIdx,
+    isDownbeat: stepToPlay % 8 === 0
+  });
+}
+
+function runScheduler() {
+  if (!playing || !ctx) return;
+  const tickSec = 60 / liveTempo / 8;
+
+  while (nextNoteTime < ctx.currentTime + SCHEDULE_AHEAD_SEC) {
+    if (countLeft > 0) {
+      if (countLeft % 8 === 0) {
+        const n = (BAR_TICKS - countLeft) / 8;
+        triggerSound(S.countInSound, n === 0 ? 3 : 2, nextNoteTime);
+        scheduleVisualEvent({ audioTime: nextNoteTime, step: -1, beat: n, count: n + 1, slotIdx: S.active, isDownbeat: true });
+      }
+      countLeft--;
+      nextNoteTime += tickSec;
+      continue;
+    }
+
+    const slot = getSlot(S.active);
+    const totalSteps = slotSteps(slot);
+    const stepToPlay = curStep % totalSteps;
+
+    scheduleAudioStep(stepToPlay, nextNoteTime);
+    nextNoteTime += tickSec;
+
+    const nextStep = stepToPlay + 1;
+    if (nextStep >= totalSteps) {
+      curStep = 0;
+      if (pendingSamePadStop) {
+        pendingSamePadStop = false;
+        setTimeout(() => {
+          if (playing) stopPlay();
+        }, Math.max(0, (nextNoteTime - ctx.currentTime) * 1000));
+        break;
+      }
+      if (S.queued !== null && S.queued !== S.active) {
+        const target = S.queued;
+        S.queued = null;
+        prevActiveSlot = S.active;
+        S.active = target;
+        applySlotTempoOnEnter(target, false);
+        setTimeout(() => {
+          if (playing) {
+            renderPads();
+            updateActiveSlotBlink();
+          }
+        }, Math.max(0, (nextNoteTime - ctx.currentTime) * 1000));
+      } else if (slot.isFill && prevActiveSlot !== S.active) {
+        const backIdx = prevActiveSlot;
+        S.active = backIdx;
+        applySlotTempoOnEnter(backIdx, false);
+        setTimeout(() => {
+          if (playing) {
+            renderPads();
+            updateActiveSlotBlink();
+          }
+        }, Math.max(0, (nextNoteTime - ctx.currentTime) * 1000));
+      }
+    } else {
+      curStep = nextStep;
+    }
+  }
+}
+
+function startPlay(useCountIn = false) {
+  ensureCtx();
+  if (playing) return;
+  countLeft = useCountIn && S.countIn ? BAR_TICKS : 0;
+  playing = true;
+  curStep = 0;
+  lastUiStep = -1;
+  lastUiBeat = -1;
+  lastUiSlot = -1;
+  lastUiPlaying = false;
+  queuedVisualEvents = [];
+  pendingSamePadStop = false;
+  nextNoteTime = ctx ? (ctx.currentTime + 0.008) : 0;
+
+  syncTransportUI();
+  updateActiveSlotBlink();
+  runScheduler();
+  schedulerTimer = setInterval(runScheduler, LOOKAHEAD_MS);
+  if (!uiRafId) uiRafId = requestAnimationFrame(flushVisualFrame);
+}
+
+function stopPlay() {
+  playing = false;
+  countLeft = 0;
+  curStep = 0;
+  S.queued = null;
+  pendingSamePadStop = false;
+  queuedVisualEvents = [];
+  lastUiStep = -1;
+  lastUiBeat = -1;
+  lastUiSlot = -1;
+  lastUiPlaying = false;
+
+  if (schedulerTimer) {
+    clearInterval(schedulerTimer);
+    schedulerTimer = null;
+  }
+  if (uiRafId) {
+    cancelAnimationFrame(uiRafId);
+    uiRafId = null;
+  }
+
+  updateBeatDots(-1);
+  highlightEditorColumn(-1);
+  syncTransportUI();
+  updateActiveSlotBlink();
+}
+
+function togglePlay() {
+  if (playing) stopPlay();
+  else startPlay(true);
+}
+
+function syncTransportUI() {
+  const pb = $('playBtn');
+  const pi = $('playIcon');
+  const pt = $('playTxt');
+  const ep = $('edPlayBtn');
+  if (pb && pi && pt) {
+    if (playing) {
+      pb.className = 'h-10 px-3 rounded-xl bg-[#f59e0b] hover:bg-[#d97706] active:scale-95 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-[0_4px_14px_rgba(245,158,11,0.3)] shrink-0 transition';
+      pi.textContent = '❚❚';
+      pt.textContent = 'STOP';
+    } else {
+      pb.className = 'h-10 px-3 rounded-xl bg-[#10b981] hover:bg-[#059669] active:scale-95 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-[0_4px_14px_rgba(16,185,129,0.28)] shrink-0 transition';
+      pi.textContent = '▶';
+      pt.textContent = 'PLAY';
+    }
+  }
+  if (ep) ep.textContent = playing ? '❚❚' : '▶';
+
+  const endDot = $('endBarDot');
+  if (endDot) {
+    endDot.className = S.atBarEnd
+      ? 'w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399] mb-0.5 transition-all'
+      : 'w-1.5 h-1.5 rounded-full bg-slate-600 mb-0.5 transition-all';
+  }
+}
+
+function toggleEndBarFromHeader() {
+  S.atBarEnd = !S.atBarEnd;
+  syncTransportUI();
+  syncSettingsUI();
+  save();
+  toast(S.atBarEnd
+    ? (S.lang === 'en' ? 'Switch at end of bar' : 'เปลี่ยนช่องเมื่อจบห้อง')
+    : (S.lang === 'en' ? 'Switch immediately' : 'เปลี่ยนช่องทันที'));
+}
+
+/* ---------- Slot Triggering & Exclusive Stop Modes ---------- */
+function selectOrTriggerSlot(idx) {
+  ensureCtx();
+  const now = performance.now();
+  const isSamePad = (S.active === idx);
+  const isDouble = isSamePad && (now - lastPadTapTime < 380) && (lastPadTapIdx === idx);
+  lastPadTapIdx = idx;
+  lastPadTapTime = now;
+
+  if (!playing) {
+    prevActiveSlot = S.active;
+    S.active = idx;
+    S.queued = null;
+    applySlotTempoOnEnter(idx, false);
+    startPlay();
+    return;
+  }
+
+  if (isSamePad) {
+    if (S.stopMode === 'samePad') {
+      if (S.samePadAtBarEnd && countLeft === 0) {
+        pendingSamePadStop = !pendingSamePadStop;
+        toast(pendingSamePadStop
+          ? (S.lang === 'en' ? 'Stopping at bar end...' : 'จะหยุดเมื่อจบห้อง...')
+          : (S.lang === 'en' ? 'Cancelled bar-end stop' : 'ยกเลิกการหยุดท้ายห้อง'));
+        renderPads();
+      } else {
+        stopPlay();
+      }
+      return;
+    }
+    if (S.stopMode === 'doubleTap' && isDouble) {
+      stopPlay();
+      return;
+    }
+    return;
+  }
+
+  pendingSamePadStop = false;
+  if (countLeft > 0) { // เปลี่ยนช่องระหว่างนับเข้า: นับต่อ แล้วเล่นช่องใหม่
+    prevActiveSlot = S.active;
+    S.active = idx;
+    S.queued = null;
+    applySlotTempoOnEnter(idx, false);
+    renderPads();
+    updateActiveSlotBlink();
+    return;
+  }
+  if (S.atBarEnd) {
+    S.queued = idx;
+    renderPads();
+  } else {
+    prevActiveSlot = S.active;
+    S.active = idx;
+    S.queued = null;
+    curStep = 0;
+    if (ctx) nextNoteTime = ctx.currentTime + 0.004;
+    applySlotTempoOnEnter(idx, false);
+    syncTransportUI();
+    renderPads();
+    updateActiveSlotBlink();
+  }
+}
+
+function onSlotPointerDown(idx) {
+  ensureCtx();
+  holdTriggered = false;
+  if (holdTimer) clearTimeout(holdTimer);
+  if (playing && S.stopMode === 'hold' && S.active === idx) {
+    const ms = clampHoldSec(S.holdStopSec) * 1000;
+    holdTimer = setTimeout(() => {
+      holdTriggered = true;
+      stopPlay();
+      toast(S.lang === 'en' ? 'Stopped (Hold)' : 'หยุดเล่น (กดค้าง)');
+    }, ms);
+  }
+}
+
+function onSlotPointerUp(idx) {
+  if (holdTimer) {
+    clearTimeout(holdTimer);
+    holdTimer = null;
+  }
+  if (holdTriggered) {
+    holdTriggered = false;
+    return;
+  }
+  selectOrTriggerSlot(idx);
+}
+
+function onSlotPointerLeave() {
+  if (holdTimer) {
+    clearTimeout(holdTimer);
+    holdTimer = null;
+  }
+}
+
+/* ---------- Render 2x2 Slot Cards & Banks ---------- */
+function getTheme(colorId) {
+  return THEMES.find(t => t.id === colorId) || THEMES[0];
+}
+
+function renderPads() {
+  const grid = $('padsGrid');
+  if (!grid) return;
+
+  for (let b = 0; b < 4; b++) {
+    const btn = $('bankBtn' + b);
+    if (btn) {
+      btn.className = (b === S.bank)
+        ? 'py-1.5 rounded-lg text-xs font-extrabold bg-[#f97316] text-white shadow transition'
+        : 'py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-slate-200 transition';
+    }
+  }
+
+  const isEn = S.lang === 'en';
+  const bank = S.banks[S.bank];
+  grid.innerHTML = bank.slots.map((slot, idx) => {
+    const th = getTheme(slot.color);
+    const isAct = (S.active === idx);
+    const isQueued = (S.queued === idx);
+    const isBlinking = playing && isAct;
+    const stepsCount = slotSteps(slot);
+    const hasNotes = slotHasNotes(slot);
+    const slotTag = isEn ? ('Pad ' + (idx + 1)) : ('ช่อง ' + (idx + 1));
+    const lockOffTxt = isEn ? 'Lock' : 'ล็อค';
+    const editTxt = isEn ? 'Edit' : 'แก้ไข';
+
+    const dotsHtml = Array.from({ length: stepsCount / 2 }, (_, d) => {
+      const activeDot = INST.some(inst => slot.steps[inst.id] && (normVel(slot.steps[inst.id][d * 2]) || normVel(slot.steps[inst.id][d * 2 + 1])));
+      return `<span class="w-2 h-2 rounded-full ${activeDot ? 'bg-slate-200' : 'bg-[#2a3244]'}"></span>`;
+    }).join('');
+
+    let statusLeft = '';
+    if (isBlinking && pendingSamePadStop) {
+      statusLeft = `<span class="w-2.5 h-2.5 rounded-full bg-rose-400 animate-ping"></span><span class="mono text-xs font-extrabold text-rose-300 tracking-wider">STOPPING</span>`;
+    } else if (isBlinking) {
+      statusLeft = `<span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span><span class="mono text-xs font-extrabold text-emerald-300 tracking-wider">PLAYING</span>`;
+    } else if (isQueued) {
+      statusLeft = `<span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span><span class="mono text-xs font-extrabold text-amber-300 tracking-wider">QUEUED</span>`;
+    } else if (hasNotes) {
+      statusLeft = `<span class="w-2.5 h-2.5 rounded-full" style="background:${th.dot}"></span><span class="mono text-xs font-extrabold tracking-wider" style="color:${th.dot}">READY</span>`;
+    } else {
+      statusLeft = `<span class="w-2.5 h-2.5 rounded-full bg-[#384257]"></span><span class="mono text-xs font-bold text-[#64748b] tracking-wider">EMPTY</span>`;
+    }
+
+    return `
+      <div id="slotCard_${idx}"
+           style="border-color:${th.border}; --slot-border:${th.border}; --slot-glow:${th.glow}; --slot-inner:${th.inner};"
+           onpointerdown="onSlotPointerDown(${idx})"
+           onpointerup="onSlotPointerUp(${idx})"
+           onpointerleave="onSlotPointerLeave()"
+           onpointercancel="onSlotPointerLeave()"
+           class="min-h-[168px] sm:min-h-[210px] h-full rounded-[24px] bg-gradient-to-b ${th.bg} border-[1.5px] p-4 flex flex-col justify-between cursor-pointer select-none transition-all duration-150 ${isBlinking ? 'slot-playing-blink' : ''}">
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-1.5">
+            <div class="flex items-center gap-1.5">
+              <span class="px-2.5 py-1 rounded-full text-xs font-extrabold ${th.badgeBg}">${esc(slotTag)}</span>
+              <span class="px-2.5 py-1 rounded-full bg-[#1a202e]/90 border border-slate-700/70 mono text-xs font-bold text-slate-200">${slot.bars === 2 ? 2 : 1} ${isEn ? 'bar' : 'ห้อง'}</span>
+            </div>
+            ${slot.lockTempo
+              ? `<span class="px-2.5 py-1 rounded-full bg-[#2e230d] border border-amber-500/50 text-amber-300 mono text-xs font-extrabold flex items-center gap-1"><span>🔒</span><span>${slot.lockedBpm}</span></span>`
+              : `<span class="px-2.5 py-1 rounded-full bg-[#151a26]/90 border border-slate-700/60 text-slate-400 text-xs font-semibold flex items-center gap-1"><span>🔓</span><span>${lockOffTxt}</span></span>`
+            }
+          </div>
+          ${slot.isFill ? `<div class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#261738] border border-purple-500/40 text-[11px] font-bold text-purple-200"><span>⚡</span><span>Fill</span></div>` : ''}
+        </div>
+
+        <div class="my-2 text-center">
+          <div class="text-xl sm:text-2xl font-extrabold text-white truncate">${esc(slot.name)}</div>
+          <div class="mt-2.5 flex items-center justify-center gap-1.5 flex-wrap">${dotsHtml}</div>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <div class="flex items-center gap-1.5 min-w-0">${statusLeft}</div>
+          <button type="button"
+                  onpointerdown="event.stopPropagation()"
+                  onpointerup="event.stopPropagation()"
+                  onclick="event.stopPropagation(); openEditor(${idx})"
+                  class="px-3 py-1.5 rounded-xl bg-[#151b29]/95 hover:bg-[#1e2638] border border-slate-700/80 text-xs font-bold text-slate-200 flex items-center gap-1 shrink-0 transition">
+            <span>⚙️</span>
+            <span>${editTxt}</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function switchBank(bIdx) {
+  if (bIdx < 0 || bIdx > 3 || bIdx === S.bank) return;
+  if (playing) stopPlay();
+  S.bank = bIdx;
+  S.active = 0;
+  S.queued = null;
+  applySlotTempoOnEnter(0, true);
+  renderPads();
+  syncTransportUI();
+  save();
+  toast('Bank ' + (bIdx + 1));
+}
+
+/* ---------- Pattern Sequencer Modal (8 / 16 Steps) ---------- */
+function openEditor(idx) {
+  editingSlotIdx = idx;
+  renderEditor();
+  openM('editorModal');
+}
+
+function renderEditor() {
+  const slot = getSlot(editingSlotIdx);
+  if (!slot) return;
+  const totalSteps = slotSteps(slot);
+  const isEn = S.lang === 'en';
+
+  if ($('editorSlotTag')) {
+    $('editorSlotTag').textContent = isEn ? ('Pad ' + (editingSlotIdx + 1)) : ('ช่อง ' + (editingSlotIdx + 1));
+  }
+  if ($('editSlotName')) $('editSlotName').value = slot.name;
+  const bars = totalSteps / BAR_TICKS;
+  const div = slot.div || 16;
+  const stride = BAR_TICKS / div;
+  [1, 2].forEach(n => {
+    const el = $('bar' + n + 'Btn');
+    el.textContent = n + (isEn ? (n > 1 ? ' bars' : ' bar') : ' ห้อง');
+    el.className = bars === n ? 'on' : '';
+    el.setAttribute('aria-pressed', bars === n);
+  });
+  [[8, 1], [16, 2], [32, 3]].forEach(([d, n]) => {
+    $('div' + d + 'Lbl').textContent = isEn ? (d === 32 ? '32nd' : d + 'th') : n + ' ชั้น';
+    $('div' + d + 'Btn').className = div === d ? 'on' : '';
+    $('div' + d + 'Btn').setAttribute('aria-pressed', div === d);
+    $('div' + d + 'Btn').title = isEn ? n + ' flag(s)' : 'เขบ็ต ' + n + ' ชั้น';
+  });
+  if ($('fillFlagBtn')) {
+    $('fillFlagBtn').textContent = slot.isFill
+      ? (isEn ? '⚡ Fill: ON' : '⚡ Fill: เปิด')
+      : (isEn ? '⚡ Fill: OFF' : '⚡ Fill: ปิด');
+    $('fillFlagBtn').className = slot.isFill
+      ? 'px-2.5 py-1.5 rounded-xl bg-purple-950/90 border border-purple-500 font-bold text-purple-200'
+      : 'px-2.5 py-1.5 rounded-xl bg-[#181f2e] border border-slate-700 font-bold text-slate-300';
+  }
+  if ($('lockTempoBtn')) {
+    $('lockTempoBtn').textContent = slot.lockTempo
+      ? (isEn ? '🔒 Locked' : '🔒 ล็อค BPM')
+      : (isEn ? '🔓 Unlocked' : '🔓 ไม่ล็อค');
+    $('lockTempoBtn').className = slot.lockTempo
+      ? 'px-2.5 py-1.5 rounded-xl bg-amber-950/90 border border-amber-500 font-bold text-amber-200'
+      : 'px-2.5 py-1.5 rounded-xl bg-[#181f2e] border border-slate-700 font-bold text-slate-300';
+  }
+  if ($('lockedBpmWrap')) {
+    $('lockedBpmWrap').className = slot.lockTempo
+      ? 'flex items-center gap-1 bg-amber-950/50 border border-amber-500/40 rounded-xl px-2 py-1'
+      : 'hidden';
+  }
+  if ($('lockedBpmInput')) $('lockedBpmInput').value = slot.lockedBpm || 125;
+  if ($('edClearBtn')) $('edClearBtn').textContent = isEn ? 'Clear' : 'ล้าง';
+  if ($('edCopyBtn')) $('edCopyBtn').textContent = isEn ? '📋 Copy' : '📋 คัดลอก';
+  if ($('edPasteBtn')) {
+    const pb = $('edPasteBtn');
+    pb.textContent = (isEn ? '📥 Paste' : '📥 วาง') + (rhythmClipboard ? ' (' + rhythmClipboard.from + ')' : '');
+    pb.style.opacity = rhythmClipboard ? '1' : '0.4';
+  }
+  if ($('edHintTxt')) {
+    $('edHintTxt').textContent = isEn
+      ? 'Tap: Soft → Med → Loud → Off. Purple mark = finer notes inside'
+      : 'แตะช่อง: เบา → กลาง → ดัง → ปิด · ขีดม่วง = มีโน้ตถี่กว่าซ่อนอยู่';
+  }
+  if ($('edDoneBtn')) $('edDoneBtn').textContent = isEn ? 'Done' : 'ตกลง';
+
+  if ($('colorPickerRow')) {
+    $('colorPickerRow').innerHTML = THEMES.map(th => `
+      <button type="button" onclick="setSlotColor('${th.id}')" style="background:${th.dot}" class="w-5 h-5 rounded-full border-2 ${slot.color === th.id ? 'border-white scale-110' : 'border-transparent opacity-65'} transition"></button>
+    `).join('');
+  }
+
+  const wrap = $('seqGridWrap');
+  if (!wrap) return;
+
+  let ruler = '';
+  for (let s = 0; s < totalSteps; s += stride) {
+    const sep = s > 0 && s % BAR_TICKS === 0 ? 'ed-bar2' : (s > 0 && s % 8 === 0 ? 'ml-1.5' : '');
+    const beat = (s % BAR_TICKS) / 8 + 1;
+    const txt = s % 8 === 0 ? beat : (s % 4 === 0 ? '&amp;' : '·');
+    const barTag = s % BAR_TICKS === 0 ? `<span class="absolute left-0 top-0 whitespace-nowrap text-cyan-300">${isEn ? 'Bar' : 'ห้อง'} ${s / BAR_TICKS + 1}</span>` : '';
+    ruler += `<span class="relative w-7 sm:w-8 h-8 shrink-0 flex items-end justify-center text-[11px] font-bold text-slate-400 ${sep}">${barTag}${txt}</span>`;
+  }
+  const rulerRow = `<div class="flex gap-1.5 min-w-max sticky top-0 z-10 bg-[#131824] pb-1"><div class="ed-lbl shrink-0"><div class="w-24 sm:w-28"></div></div><div class="flex gap-1">${ruler}</div></div>`;
+
+  wrap.innerHTML = rulerRow + INST.map(inst => {
+    const row = slot.steps[inst.id] || Array(MAX_TICKS).fill(0);
+    const label = getVoiceLabel(inst);
+    const shortLbl = getVoiceShort(inst);
+    const grp = clampChokeGroup(S.chokeGroups && S.chokeGroups[inst.id]);
+
+    let cells = '';
+    for (let s = 0; s < totalSteps; s += stride) {
+      const v = normVel(row[s]);
+      const beatSep = s > 0 && s % BAR_TICKS === 0 ? 'ed-bar2' : (s > 0 && s % 8 === 0 ? 'ml-1.5' : '');
+      const finer = row.slice(s + 1, s + stride).some(x => normVel(x) > 0) ? 'finer' : '';
+      let cellBg = (Math.floor(s / 8) % 2 === 0) ? 'bg-[#1c2334] border-slate-700/80' : 'bg-[#111622] border-slate-800';
+      let dot = '';
+      if (v === 1) {
+        cellBg = 'bg-cyan-950 border-cyan-500/70';
+        dot = '<span class="w-2 h-2 rounded-full bg-cyan-400"></span>';
+      } else if (v === 2) {
+        cellBg = 'bg-amber-900/80 border-amber-400';
+        dot = '<span class="w-3 h-3 rounded-full bg-amber-400"></span>';
+      } else if (v === 3) {
+        cellBg = 'bg-rose-600 border-rose-300 shadow-[0_0_8px_rgba(244,63,94,0.6)]';
+        dot = '<span class="w-3.5 h-3.5 rounded-full bg-white"></span>';
+      }
+      cells += `
+        <button type="button"
+                data-step-col="${s}"
+                onclick="cycleStepCell('${inst.id}', ${s})"
+                class="ed-cell ${finer} w-7 h-8 sm:w-8 sm:h-8 rounded-lg border ${cellBg} ${beatSep} flex items-center justify-center shrink-0 transition active:scale-90">
+          ${dot}
+        </button>
+      `;
+    }
+
+    return `
+      <div class="flex items-center gap-1.5 min-w-max">
+        <div class="ed-lbl shrink-0">
+        <button type="button" onclick="triggerSound('${inst.id}', 2)" title="${esc(label)}" class="w-24 sm:w-28 px-2 py-1.5 rounded-xl bg-[#0c1019] hover:bg-slate-800 border border-slate-800 flex items-center justify-between gap-1 text-left shrink-0">
+          <span class="w-1.5 h-4 rounded-full shrink-0" style="background:${inst.color}"></span>
+          <span class="text-[11px] font-bold text-slate-200 truncate flex-1">${esc(shortLbl)}</span>
+          ${grp > 0 ? `<span class="mono text-[9px] px-1 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">G${grp}</span>` : ''}
+        </button>
+        </div>
+        <div class="flex items-center gap-1">${cells}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+function highlightEditorColumn(stepIdx) {
+  const wrap = $('seqGridWrap');
+  if (!wrap || $('editorModal').classList.contains('hidden')) return;
+  const stride = BAR_TICKS / (getSlot(editingSlotIdx).div || 16);
+  const target = stepIdx < 0 || editingSlotIdx !== S.active ? -1 : stepIdx - (stepIdx % stride);
+  let first = null;
+  wrap.querySelectorAll('[data-step-col]').forEach(b => {
+    const on = parseInt(b.getAttribute('data-step-col'), 10) === target;
+    if (on && !first) first = b;
+    b.classList.toggle('ring-2', on);
+    b.classList.toggle('ring-emerald-400', on);
+  });
+  // เลื่อนตามตอนเล่น เมื่อขึ้นจังหวะใหม่
+  if (first && target % 8 === 0) {
+    const r = first.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+    if (r.left < w.left + 120 || r.right > w.right - 40) wrap.scrollLeft += r.left - w.left - 124;
+  }
+}
+
+function cycleStepCell(instId, stepIdx) {
+  const slot = getSlot(editingSlotIdx);
+  if (!slot) return;
+  const cur = normVel(slot.steps[instId][stepIdx]);
+  const next = (cur + 1) % 4;
+  slot.steps[instId][stepIdx] = next;
+  if (next > 0) triggerSound(instId, next);
+  renderEditor();
+  renderPads();
+  save();
+}
+
+function updateSlotName(val) {
+  const slot = getSlot(editingSlotIdx);
+  if (!slot) return;
+  slot.name = String(val || '').trim().slice(0, 40) || ('จังหวะ ' + (editingSlotIdx + 1));
+  renderPads();
+  save();
+}
+
+function setSlotBars(n) {
+  const slot = getSlot(editingSlotIdx);
+  if (!slot) return;
+  // เพิ่มเป็น 2 ห้อง: ถ้าห้อง 2 ว่าง ให้คัดลอกห้อง 1 มาให้
+  const bar2Empty = INST.every(i => slot.steps[i.id].slice(BAR_TICKS).every(v => !normVel(v)));
+  if (n === 2 && slot.bars !== 2 && bar2Empty) {
+    INST.forEach(i => {
+      const first = slot.steps[i.id].slice(0, BAR_TICKS);
+      slot.steps[i.id] = first.concat(first);
+    });
+  }
+  applyMeter(slot, n, slot.div);
+  renderEditor();
+  renderPads();
+  save();
+}
+
+function setSlotDiv(d) {
+  const slot = getSlot(editingSlotIdx);
+  if (!slot) return;
+  applyMeter(slot, slot.bars, d);
+  renderEditor();
+  save();
+}
+
+function toggleSlotFill() {
+  const slot = getSlot(editingSlotIdx);
+  if (!slot) return;
+  slot.isFill = !slot.isFill;
+  renderEditor();
+  renderPads();
+  save();
+}
+
+function toggleSlotLockTempo() {
+  const slot = getSlot(editingSlotIdx);
+  if (!slot) return;
+  slot.lockTempo = !slot.lockTempo;
+  if (slot.lockTempo && !slot.lockedBpm) {
+    slot.lockedBpm = liveTempo;
+  }
+  if (slot.lockTempo && S.active === editingSlotIdx) {
+    liveTempo = slot.lockedBpm;
+    S.tempo = liveTempo;
+    syncTempo();
+  }
+  renderEditor();
+  renderPads();
+  save();
+}
+
+function updateSlotLockedBpm(val) {
+  const slot = getSlot(editingSlotIdx);
+  if (!slot) return;
+  const bpm = Math.max(40, Math.min(240, parseInt(val, 10) || 125));
+  slot.lockedBpm = bpm;
+  if (slot.lockTempo && S.active === editingSlotIdx) {
+    liveTempo = bpm;
+    S.tempo = bpm;
+    syncTempo();
+  }
+  renderPads();
+  save();
+}
+
+function setSlotColor(colorId) {
+  const slot = getSlot(editingSlotIdx);
+  if (!slot) return;
+  slot.color = colorId;
+  renderEditor();
+  renderPads();
+  save();
+}
+
+/* ---------- Copy / Paste Rhythm ---------- */
+let rhythmClipboard = null;
+
+function copyCurrentRhythm() {
+  const slot = getSlot(editingSlotIdx);
+  if (!slot) return;
+  const steps = {};
+  INST.forEach(inst => {
+    const arr = (slot.steps && slot.steps[inst.id]) || [];
+    steps[inst.id] = Array.from({ length: MAX_TICKS }, (_, i) => normVel(arr[i]));
+  });
+  rhythmClipboard = {
+    steps,
+    bars: slot.bars,
+    div: slot.div,
+    name: slot.name,
+    from: 'B' + (S.bank + 1) + '·' + (editingSlotIdx + 1)
+  };
+  renderEditor();
+  toast(S.lang === 'en'
+    ? ('Copied rhythm from ' + rhythmClipboard.from)
+    : ('คัดลอกจังหวะจาก ' + rhythmClipboard.from + ' แล้ว'));
+}
+
+function pasteRhythm() {
+  const slot = getSlot(editingSlotIdx);
+  if (!slot) return;
+  if (!rhythmClipboard) {
+    toast(S.lang === 'en' ? 'Nothing copied yet' : 'ยังไม่ได้คัดลอกจังหวะ');
+    return;
+  }
+  const steps = {};
+  INST.forEach(inst => { steps[inst.id] = rhythmClipboard.steps[inst.id].slice(); });
+  slot.steps = steps;
+  applyMeter(slot, rhythmClipboard.bars, rhythmClipboard.div);
+  renderEditor();
+  renderPads();
+  save();
+  toast(S.lang === 'en'
+    ? ('Pasted rhythm from ' + rhythmClipboard.from)
+    : ('วางจังหวะจาก ' + rhythmClipboard.from + ' แล้ว'));
+}
+
+function clearCurrentSlotSteps() {
+  const slot = getSlot(editingSlotIdx);
+  if (!slot) return;
+  slot.steps = emptySteps();
+  renderEditor();
+  renderPads();
+  save();
+  toast(S.lang === 'en' ? 'Cleared pad pattern' : 'ล้างแพทเทิร์นในช่องนี้แล้ว');
+}
+
+/* ---------- 14-Voice Sample, Custom Voice Name & Choke Group Modal ---------- */
+function openSampleModal() {
+  renderSamples();
+  openM('sampleModal');
+}
+
+function renderSamples() {
+  const list = $('sampleList');
+  if (!list) return;
+  const isEn = S.lang === 'en';
+
+  if ($('sampleModalTitle')) {
+    $('sampleModalTitle').innerHTML = isEn
+      ? '<span>🥁</span><span>Drum & Latin Voices (14)</span>'
+      : '<span>🥁</span><span>จัดการเสียงกลอง (14 ชิ้น)</span>';
+  }
+  if ($('sampleModalDesc')) {
+    $('sampleModalDesc').textContent = isEn
+      ? 'Edit voice names, choke groups (0 = free overlap, 1+ = same number mutes each other), and upload WAV/MP3 samples (saved locally).'
+      : 'เปลี่ยนชื่อกลอง ตั้งกลุ่มตีซ้อน (0 = ซ้อนได้, 1+ = เลขเดียวกันตัดกัน) และเลือกไฟล์ WAV/MP3 แทนเสียงมาตรฐาน (บันทึกในเครื่องอัตโนมัติ)';
+  }
+  if ($('sampleResetBtn')) {
+    $('sampleResetBtn').textContent = isEn ? 'Reset Voices & Samples' : 'คืนค่าเสียงมาตรฐาน';
+  }
+  if ($('sampleDoneBtn')) {
+    $('sampleDoneBtn').textContent = isEn ? 'Done' : 'ตกลง';
+  }
+
+  list.innerHTML = INST.map(inst => {
+    const customName = (S.voiceNames && S.voiceNames[inst.id]) || '';
+    const defaultPlaceholder = isEn ? inst.enName : inst.name;
+    const chokeVal = clampChokeGroup(S.chokeGroups && S.chokeGroups[inst.id]);
+    const volPct = Math.round(((S.vol && S.vol[inst.id] !== undefined) ? S.vol[inst.id] : inst.defVol) * 100);
+    const rec = samples[inst.id];
+    const hasCustomAudio = !!(rec && rec.data);
+
+    return `
+      <div class="bg-[#0c1019] border border-slate-800 rounded-2xl p-3 space-y-2.5">
+        <div class="flex items-start gap-2.5">
+          <span class="w-1.5 h-10 rounded-full shrink-0 mt-0.5" style="background:${inst.color}"></span>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-1.5">
+              <input type="text"
+                     value="${esc(customName)}"
+                     placeholder="${esc(defaultPlaceholder)}"
+                     maxlength="36"
+                     onchange="setVoiceName('${inst.id}', this.value)"
+                     class="flex-1 min-w-0 bg-[#141a28] border border-slate-700/80 rounded-xl px-2.5 py-1 text-xs font-extrabold text-white placeholder-slate-200 focus:outline-none focus:border-sky-400">
+              ${customName ? `<button type="button" onclick="resetVoiceName('${inst.id}')" title="Reset Name" class="px-2 py-1 rounded-lg bg-[#1f2636] hover:bg-slate-700 border border-slate-700 text-[10px] text-slate-300">↺</button>` : ''}
+            </div>
+            <div class="text-[11px] text-slate-400 mt-1 truncate">
+              ${hasCustomAudio
+                ? `🎵 <span class="text-sky-300 font-semibold">${esc(rec.name)}</span>`
+                : (isEn ? '🎹 Built-in Synth' : '🎹 เสียงมาตรฐาน')}
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-1 min-w-[130px]">
+            <span class="text-xs">🔊</span>
+            <input type="range" min="0" max="150" value="${volPct}" oninput="setVoiceVol('${inst.id}', this.value)" class="flex-1 accent-sky-400 h-1.5 bg-slate-800 rounded-lg">
+            <span id="volTxt_${inst.id}" class="mono text-[11px] text-slate-300 w-9 text-right">${volPct}%</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="triggerSound('${inst.id}', 2)" class="w-8 h-8 rounded-xl bg-[#1a2130] hover:bg-slate-700 border border-slate-700 text-emerald-400 font-bold text-xs flex items-center justify-center">▶</button>
+            <label class="px-3 py-1.5 rounded-xl bg-[#0d2736] hover:bg-sky-900 border border-sky-600/60 text-sky-200 text-xs font-bold cursor-pointer flex items-center gap-1.5">
+              <span>📁</span><span>${isEn ? 'Sample' : 'เลือกไฟล์'}</span>
+              <input type="file" accept="audio/*,.wav,.mp3,.ogg,.m4a" onchange="uploadSampleFile('${inst.id}', event)" class="hidden">
+            </label>
+            ${hasCustomAudio ? `<button type="button" onclick="clearSampleFile('${inst.id}')" title="Remove Sample" class="px-2 py-1.5 rounded-xl bg-rose-950/80 border border-rose-700/60 text-rose-200 text-xs font-bold">✕</button>` : ''}
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px]">
+          <span class="text-slate-400">${isEn ? 'Choke Group (0 = free, 1+ = mute group):' : 'กลุ่มตีซ้อน (0 = ซ้อนได้, 1+ = เลขเดียวกันตัดกัน):'}</span>
+          <div class="flex items-center gap-1">
+            <button type="button" onclick="stepChokeGroup('${inst.id}', -1)" class="w-6 h-6 rounded-lg bg-[#1a2130] hover:bg-slate-700 border border-slate-700 font-bold text-slate-200">−</button>
+            <input type="number" min="0" max="99" value="${chokeVal}" onchange="setChokeGroup('${inst.id}', this.value)" class="w-11 bg-[#141a28] border border-slate-700 rounded-lg py-0.5 mono text-center font-bold ${chokeVal > 0 ? 'text-amber-300 border-amber-500/50' : 'text-slate-300'}">
+            <button type="button" onclick="stepChokeGroup('${inst.id}', 1)" class="w-6 h-6 rounded-lg bg-[#1a2130] hover:bg-slate-700 border border-slate-700 font-bold text-slate-200">+</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function setVoiceName(instId, val) {
+  if (!S.voiceNames) S.voiceNames = defVoiceNames();
+  S.voiceNames[instId] = String(val || '').trim().slice(0, 36);
+  save();
+}
+
+function resetVoiceName(instId) {
+  if (!S.voiceNames) S.voiceNames = defVoiceNames();
+  S.voiceNames[instId] = '';
+  renderSamples();
+  save();
+}
+
+function setChokeGroup(instId, val) {
+  if (!S.chokeGroups) S.chokeGroups = defChokeGroups();
+  S.chokeGroups[instId] = clampChokeGroup(val);
+  renderSamples();
+  save();
+}
+
+function stepChokeGroup(instId, delta) {
+  const cur = clampChokeGroup(S.chokeGroups && S.chokeGroups[instId]);
+  setChokeGroup(instId, cur + delta);
+}
+
+function setVoiceVol(instId, pct) {
+  const v = Math.max(0, Math.min(1.5, (parseInt(pct, 10) || 0) / 100));
+  S.vol[instId] = v;
+  if ($('volTxt_' + instId)) $('volTxt_' + instId).textContent = Math.round(v * 100) + '%';
+  save();
+}
+
+async function uploadSampleFile(instId, e) {
+  const file = e.target && e.target.files && e.target.files[0];
+  if (!file) return;
+  try {
+    ensureCtx();
+    const arrBuf = await file.arrayBuffer();
+    let decoded = null;
+    if (ctx) {
+      decoded = await ctx.decodeAudioData(arrBuf.slice(0));
+    }
+    samples[instId] = { buffer: decoded, data: arrBuf, name: file.name, decoding: false };
+    await idbDo('readwrite', store => store.put({ data: arrBuf, name: file.name }, instId));
+    renderSamples();
+    triggerSound(instId, 2);
+    toast(S.lang === 'en' ? ('Loaded "' + file.name + '"') : ('โหลดเสียง "' + file.name + '" สำเร็จ'));
+  } catch (err) {
+    toast(S.lang === 'en' ? 'Could not decode audio file' : 'ไม่สามารถอ่านไฟล์เสียงนี้ได้');
+  }
+}
+
+async function clearSampleFile(instId) {
+  delete samples[instId];
+  try {
+    await idbDo('readwrite', store => store.delete(instId));
+  } catch (e) {}
+  renderSamples();
+  toast(S.lang === 'en' ? 'Reverted to built-in voice' : 'คืนค่าเสียงมาตรฐานแล้ว');
+}
+
+async function resetAllVoicesAndSamples() {
+  for (const inst of INST) {
+    delete samples[inst.id];
+    try { await idbDo('readwrite', store => store.delete(inst.id)); } catch (e) {}
+  }
+  S.voiceNames = defVoiceNames();
+  S.chokeGroups = defChokeGroups();
+  S.vol = defVols();
+  renderSamples();
+  save();
+  toast(S.lang === 'en' ? 'Reset all voices and samples' : 'คืนค่าเสียงมาตรฐานแล้ว');
+}
+
+/* ---------- Bundled .bm7 Preset Export & Import ---------- */
+function arrayBufferToBase64(buf) {
+  const bytes = new Uint8Array(buf);
+  const chunk = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function base64ToArrayBuffer(b64) {
+  const clean = String(b64 || '').replace(/^data:[^;]+;base64,/, '').replace(/\s/g, '');
+  const binary = atob(clean);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+function guessAudioMime(filename) {
+  const lower = String(filename || '').toLowerCase();
+  if (lower.endsWith('.mp3')) return 'audio/mpeg';
+  if (lower.endsWith('.ogg')) return 'audio/ogg';
+  if (lower.endsWith('.m4a')) return 'audio/mp4';
+  return 'audio/wav';
+}
+
+function buildBundledPresetObject(includeSamples = true) {
+  const embeddedSamples = {};
+  let sampleCount = 0;
+  if (includeSamples) {
+    const allIds = [...INST.map(i => i.id), FOOTER_SAMPLER_ID];
+    allIds.forEach(keyId => {
+      const rec = samples[keyId];
+      if (rec && rec.data) {
+        try {
+          const mime = guessAudioMime(rec.name);
+          const b64 = arrayBufferToBase64(rec.data);
+          embeddedSamples[keyId] = {
+            name: rec.name || (keyId + '.wav'),
+            mime,
+            dataUrl: `data:${mime};base64,${b64}`
+          };
+          sampleCount++;
+        } catch (e) {}
+      }
+    });
+  }
+
+  return {
+    bundleObj: {
+      app: 'bm7studio',
+      format: 'bm7-preset-bundle',
+      version: 8,
+      exportedAt: new Date().toISOString(),
+      bankIndex: S.bank,
+      tempo: S.tempo,
+      atBarEnd: !!S.atBarEnd,
+      stopMode: normalizeStopMode(S.stopMode, S),
+      samePadAtBarEnd: !!S.samePadAtBarEnd,
+      holdStopSec: clampHoldSec(S.holdStopSec),
+      countIn: !!S.countIn,
+      countInSound: S.countInSound,
+      samplerName: S.samplerName || 'SAMPLER',
+      samplerVol: S.samplerVol !== undefined ? S.samplerVol : 1.0,
+      instIds: INST.map(i => i.id),
+      voiceNames: INST.map(i => (S.voiceNames && S.voiceNames[i.id]) || ''),
+      chokeGroups: INST.map(i => clampChokeGroup(S.chokeGroups && S.chokeGroups[i.id])),
+      volumes: INST.map(i => S.vol[i.id] ?? 0.85),
+      pedals: S.pedals.map((m, idx) => normalizePedal(m, idx)),
+      slots: S.banks[S.bank].slots.map(s => ({
+        name: s.name,
+        color: s.color,
+        bars: s.bars || 1,
+        div: s.div || 16,
+        lockTempo: !!s.lockTempo,
+        lockedBpm: s.lockedBpm || 125,
+        isFill: !!s.isFill,
+        steps: INST.map(i => (s.steps[i.id] || Array(MAX_TICKS).fill(0)).slice(0, MAX_TICKS).map(normVel).join(''))
+      })),
+      samples: embeddedSamples
+    },
+    sampleCount
+  };
+}
+
+function bankCode() {
+  const d = {
+    a: 'bm7', v: 4, t: S.tempo,
+    instIds: INST.map(i => i.id),
+    voiceNames: INST.map(i => (S.voiceNames && S.voiceNames[i.id]) || ''),
+    chokeGroups: INST.map(i => clampChokeGroup(S.chokeGroups && S.chokeGroups[i.id])),
+    s: S.banks[S.bank].slots.map(s => ({
+      n: s.name, c: s.color, br: s.bars || 1, d: s.div || 16, l: s.lockTempo ? 1 : 0, b: s.lockedBpm, f: s.isFill ? 1 : 0,
+      v: INST.map(i => (s.steps[i.id] || Array(MAX_TICKS).fill(0)).slice(0, MAX_TICKS).map(normVel).join(''))
+    }))
+  };
+  return 'BM7:' + btoa(unescape(encodeURIComponent(JSON.stringify(d))));
+}
+
+function parsePresetPayload(rawText) {
+  const t = (rawText || '').trim();
+  if (!t) throw new Error('empty');
+  if (t.startsWith('{')) {
+    const obj = JSON.parse(t);
+    if (obj && (obj.app === 'bm7studio' || obj.format === 'bm7-preset-bundle') && Array.isArray(obj.slots)) {
+      return { kind: 'bundle', data: obj };
+    }
+    if (obj && obj.a === 'bm7' && Array.isArray(obj.s)) {
+      return { kind: 'legacy', data: obj };
+    }
+  }
+  const i = t.indexOf('BM7:');
+  if (i >= 0) {
+    const jsonStr = decodeURIComponent(escape(atob(t.slice(i + 4).replace(/\s/g, ''))));
+    const d = JSON.parse(jsonStr);
+    if (d.a === 'bm7' && Array.isArray(d.s)) return { kind: 'legacy', data: d };
+  }
+  throw new Error('invalid');
+}
+
+async function importBundledPreset(obj) {
+  if (playing) stopPlay();
+  ensureCtx();
+  const b = S.banks[S.bank];
+  const srcIds = Array.isArray(obj.instIds) ? obj.instIds : INST.map(i => i.id);
+
+  if (typeof obj.samplerName === 'string' && obj.samplerName.trim()) {
+    S.samplerName = obj.samplerName.trim().slice(0, 24);
+  }
+  if (typeof obj.samplerVol === 'number' && !isNaN(obj.samplerVol)) {
+    S.samplerVol = Math.max(0, Math.min(1.5, obj.samplerVol));
+  }
+
+  if (Array.isArray(obj.voiceNames)) {
+    if (!S.voiceNames) S.voiceNames = defVoiceNames();
+    obj.voiceNames.forEach((nm, idx) => {
+      const instId = srcIds[idx] || (INST[idx] && INST[idx].id);
+      if (instId && typeof nm === 'string') S.voiceNames[instId] = nm.trim().slice(0, 36);
+    });
+  }
+  if (Array.isArray(obj.chokeGroups)) {
+    if (!S.chokeGroups) S.chokeGroups = defChokeGroups();
+    obj.chokeGroups.forEach((grp, idx) => {
+      const instId = srcIds[idx] || (INST[idx] && INST[idx].id);
+      if (instId) S.chokeGroups[instId] = clampChokeGroup(grp);
+    });
+  }
+  if (Array.isArray(obj.volumes)) {
+    obj.volumes.forEach((vol, idx) => {
+      const instId = srcIds[idx] || (INST[idx] && INST[idx].id);
+      if (instId && typeof vol === 'number' && !isNaN(vol)) {
+        S.vol[instId] = Math.max(0, Math.min(1.5, vol));
+      }
+    });
+  }
+  if (Array.isArray(obj.pedals) && obj.pedals.length) {
+    const byAction = {};
+    obj.pedals.forEach(p => {
+      if (p && p.action) {
+        const actId = p.action === 'stop' ? 'playstop' : p.action;
+        byAction[actId] = p;
+      }
+    });
+    S.pedals = PEDAL_ACTIONS.map((def, idx) => normalizePedal(byAction[def.id] || null, idx));
+  }
+
+  obj.slots.slice(0, 4).forEach((x, i) => {
+    const s = b.slots[i], steps = emptySteps();
+    if (Array.isArray(x.steps)) {
+      x.steps.forEach((rowStr, idx) => {
+        const instId = srcIds[idx] || (INST[idx] && INST[idx].id);
+        if (!instId || !steps[instId] || typeof rowStr !== 'string') return;
+        steps[instId] = toTicks(rowStr, !!x.bars, x.stepCount);
+      });
+    }
+    s.name = String(x.name || '').slice(0, 40) || ('จังหวะ ' + (i + 1));
+    if (THEMES.some(t => t.id === x.color)) s.color = x.color;
+    applyMeter(s, x.bars, x.div);
+    s.lockTempo = !!x.lockTempo;
+    s.lockedBpm = Math.max(40, Math.min(240, +x.lockedBpm || 125));
+    s.isFill = !!x.isFill;
+    s.steps = steps;
+  });
+
+  if (typeof obj.tempo === 'number' && obj.tempo >= 40 && obj.tempo <= 240) {
+    S.tempo = obj.tempo;
+    liveTempo = obj.tempo;
+  }
+  if (obj.atBarEnd !== undefined) S.atBarEnd = !!obj.atBarEnd;
+  if (obj.stopMode !== undefined) S.stopMode = normalizeStopMode(obj.stopMode, obj);
+  if (obj.samePadAtBarEnd !== undefined) S.samePadAtBarEnd = !!obj.samePadAtBarEnd;
+  if (obj.holdStopSec !== undefined) S.holdStopSec = clampHoldSec(obj.holdStopSec);
+  if (obj.countIn !== undefined) S.countIn = !!obj.countIn;
+  if (INST.some(i => i.id === obj.countInSound)) S.countInSound = obj.countInSound;
+
+  let restoredSamples = 0;
+  if (obj.samples && typeof obj.samples === 'object') {
+    const allIds = [...INST.map(i => i.id), FOOTER_SAMPLER_ID];
+    for (const keyId of allIds) {
+      const sRec = obj.samples[keyId];
+      if (sRec && (sRec.dataUrl || sRec.base64)) {
+        try {
+          const arrBuf = base64ToArrayBuffer(sRec.dataUrl || sRec.base64);
+          let decoded = null;
+          if (ctx) {
+            decoded = await ctx.decodeAudioData(arrBuf.slice(0));
+          }
+          const sampleName = String(sRec.name || (keyId + '.wav')).slice(0, 80);
+          samples[keyId] = { buffer: decoded, data: arrBuf, name: sampleName, decoding: false };
+          await idbDo('readwrite', store => store.put({ data: arrBuf, name: sampleName }, keyId));
+          restoredSamples++;
+        } catch (err) {}
+      }
+    }
+  }
+
+  S.active = 0;
+  S.queued = null;
+  applySlotTempoOnEnter(0, true);
+  syncTempo();
+  syncTransportUI();
+  syncSettingsUI();
+  syncSamplerUI();
+  renderPads();
+  renderPedals();
+  if ($('sampleModal') && !$('sampleModal').classList.contains('hidden')) renderSamples();
+  save();
+  return restoredSamples;
+}
+
+function importBank(d) {
+  if (playing) stopPlay();
+  const b = S.banks[S.bank];
+  const srcIds = Array.isArray(d.instIds) ? d.instIds : null;
+  if (Array.isArray(d.voiceNames)) {
+    if (!S.voiceNames) S.voiceNames = defVoiceNames();
+    d.voiceNames.forEach((nm, idx) => {
+      const instId = srcIds ? srcIds[idx] : (INST[idx] && INST[idx].id);
+      if (instId && typeof nm === 'string') S.voiceNames[instId] = nm.trim().slice(0, 36);
+    });
+  }
+  if (Array.isArray(d.chokeGroups)) {
+    if (!S.chokeGroups) S.chokeGroups = defChokeGroups();
+    d.chokeGroups.forEach((grp, idx) => {
+      const instId = srcIds ? srcIds[idx] : (INST[idx] && INST[idx].id);
+      if (instId) S.chokeGroups[instId] = clampChokeGroup(grp);
+    });
+  }
+  d.s.slice(0, 4).forEach((x, i) => {
+    const s = b.slots[i], steps = emptySteps();
+    if (Array.isArray(x.v)) {
+      x.v.forEach((rowStr, idx) => {
+        const instId = srcIds ? srcIds[idx] : (INST[idx] && INST[idx].id);
+        if (!instId || !steps[instId] || typeof rowStr !== 'string') return;
+        steps[instId] = toTicks(rowStr, !!x.br, x.sc);
+      });
+    }
+    s.name = String(x.n || '').slice(0, 40) || ('จังหวะ ' + (i + 1));
+    if (THEMES.some(t => t.id === x.c)) s.color = x.c;
+    applyMeter(s, x.br, x.d);
+    s.lockTempo = !!x.l;
+    s.lockedBpm = Math.max(40, Math.min(240, +x.b || 125));
+    s.isFill = !!x.f;
+    s.steps = steps;
+  });
+  const t = +d.t;
+  if (t >= 40 && t <= 240) {
+    S.tempo = t;
+    liveTempo = t;
+  }
+  S.active = 0;
+  S.queued = null;
+  applySlotTempoOnEnter(0, true);
+  syncTempo();
+  renderPads();
+  save();
+}
+
+function openPresetModal(mode) {
+  presetMode = mode;
+  renderPreset();
+  openM('presetModal');
+}
+
+function renderPreset() {
+  const b = S.bank + 1;
+  const isEn = S.lang === 'en';
+  const bt = 'px-3 py-2.5 rounded-xl font-bold text-xs border transition ';
+  const loadedSampleNames = INST
+    .filter(n => samples[n.id] && samples[n.id].data)
+    .map(n => `${getVoiceLabel(n)} (${samples[n.id].name})`);
+  if (samples[FOOTER_SAMPLER_ID] && samples[FOOTER_SAMPLER_ID].data) {
+    loadedSampleNames.push(`${S.samplerName || 'SAMPLER'} (${samples[FOOTER_SAMPLER_ID].name})`);
+  }
+
+  if ($('presetTitle')) {
+    $('presetTitle').textContent = presetMode === 'share'
+      ? (isEn ? '📤 Share Preset (.bm7)' : '📤 แชร์พรีเซ็ต (.bm7)')
+      : (isEn ? '📥 Load Preset (.bm7)' : '📥 โหลดพรีเซ็ต (.bm7)');
+  }
+
+  if (!$('presetBody')) return;
+  $('presetBody').innerHTML = presetMode === 'share' ? `
+    <p class="text-slate-300 leading-relaxed">${isEn
+      ? `Export Bank ${b} as a <span class="mono text-emerald-300 font-bold">.bm7</span> bundle containing all <strong>4 pad patterns, tempo locks, voice names, choke groups</strong>, and <strong>embedded WAV/MP3 sample files</strong>.`
+      : `ส่งออกไฟล์พรีเซ็ต <span class="mono text-emerald-300 font-bold">.bm7</span> ของ Bank ${b} ซึ่งรวมทั้ง <strong>แพทเทิร์นกลอง 4 ช่อง, เทมโป้ล็อค, ชื่อกลอง, กลุ่มตัดซ้อน</strong> และ <strong>ไฟล์แซมปลิ้งเสียง WAV/MP3 ที่โหลดไว้ทั้งหมด</strong> ไปในไฟล์เดียว`}</p>
+    <div class="bg-[#0c1019] border border-slate-800 rounded-xl p-2.5 space-y-1">
+      <div class="flex items-center justify-between">
+        <span class="text-slate-400 font-semibold">${isEn ? 'Embedded audio samples:' : 'ไฟล์เสียงแซมปลิ้งที่จะรวมไปด้วย:'}</span>
+        <span class="mono px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40 font-bold">${loadedSampleNames.length} ${isEn ? 'files' : 'ไฟล์'}</span>
+      </div>
+      <div class="text-[11px] text-slate-400 truncate">${loadedSampleNames.length ? esc(loadedSampleNames.join(', ')) : (isEn ? 'Built-in voices only' : 'ใช้เสียงมาตรฐานทั้งหมด (ไม่มีไฟล์เสียงแยก)')}</div>
+    </div>
+    <button type="button" onclick="doShareBundle()" class="${bt}w-full bg-orange-600 hover:bg-orange-500 border-orange-500 text-white shadow">${isEn ? '📤 Share .bm7 File' : '📤 แชร์ไฟล์ .bm7'}</button>
+    <details class="pt-1">
+      <summary class="text-[11px] text-slate-400 cursor-pointer select-none">${isEn ? 'Or copy short text code (patterns only)' : 'หรือคัดลอกโค้ดข้อความสั้น (เฉพาะแพทเทิร์น)'}</summary>
+      <div class="mt-2 space-y-2">
+        <textarea id="presetCode" readonly rows="3" class="w-full bg-[#090c12] border border-slate-700 rounded-xl p-2 mono text-[10px] text-emerald-300 break-all">${bankCode()}</textarea>
+        <button type="button" onclick="copyCode()" class="${bt}w-full bg-[#181f2e] border-slate-700 text-slate-200">${isEn ? '📋 Copy Code' : '📋 คัดลอกโค้ดข้อความ'}</button>
+      </div>
+    </details>
+  ` : `
+    <p class="text-slate-300 leading-relaxed">${isEn
+      ? `Select a <span class="mono text-sky-300 font-bold">.bm7</span> (or <span class="mono">.json</span>) bundle to load <strong>all 4 pad patterns and embedded audio samples</strong> into Bank ${b}.`
+      : `เลือกไฟล์พรีเซ็ต <span class="mono text-sky-300 font-bold">.bm7</span> (หรือ <span class="mono">.json</span>) เพื่อนำเข้าทั้ง <strong>แพทเทิร์นกลอง 4 ช่อง และไฟล์แซมปลิ้งเสียงทั้งหมด</strong> เข้าสู่ Bank ${b}`}</p>
+    <label class="block w-full py-3.5 px-4 rounded-xl bg-[#0ea5e9] hover:bg-sky-400 text-slate-950 font-extrabold text-center cursor-pointer shadow transition">
+      📁 ${isEn ? 'Choose .bm7 / .json File' : 'เลือกไฟล์พรีเซ็ต (.bm7 / .json)'}
+      <input type="file" accept=".bm7,.json,application/json,text/plain" onchange="loadFile(event)" class="hidden">
+    </label>
+    <div class="pt-1 space-y-1.5">
+      <div class="text-[11px] text-slate-400">${isEn ? 'Or paste a BM7: text code below:' : 'หรือวางโค้ดข้อความ BM7: ด้านล่าง:'}</div>
+      <textarea id="presetIn" rows="3" placeholder="BM7:..." class="w-full bg-[#090c12] border border-slate-700 rounded-xl p-2 mono text-[11px] text-sky-200 break-all"></textarea>
+      <button type="button" onclick="doLoad()" class="${bt}w-full bg-[#181f2e] hover:bg-slate-800 border-slate-700 text-slate-200">${isEn ? `📥 Load Text into Bank ${b}` : `📥 โหลดจากข้อความเข้า Bank ${b}`}</button>
+    </div>
+    <div id="presetMsg" class="text-amber-300 min-h-[1rem] font-semibold"></div>
+  `;
+}
+
+function createBundleBlob() {
+  const { bundleObj, sampleCount } = buildBundledPresetObject(true);
+  const jsonText = JSON.stringify(bundleObj);
+  const blob = new Blob([jsonText], { type: 'application/json' });
+  const filename = `bm7studio-bank${S.bank + 1}.bm7`;
+  return { blob, filename, sampleCount, sizeKb: Math.max(1, Math.round(blob.size / 1024)) };
+}
+
+async function doShareBundle() {
+  const { blob, filename, sampleCount, sizeKb } = createBundleBlob();
+  const title = `Bm7studio Bank ${S.bank + 1} Preset`;
+  try {
+    const file = new File([blob], filename, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title });
+      toast(S.lang === 'en'
+        ? `Shared ${filename} (${sizeKb} KB, ${sampleCount} samples)`
+        : `แชร์ไฟล์ ${filename} (${sizeKb} KB, เสียง ${sampleCount} ไฟล์) แล้ว`);
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
+  downloadBundleFile();
+}
+
+function downloadBundleFile() {
+  const { blob, filename, sampleCount, sizeKb } = createBundleBlob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast(S.lang === 'en'
+    ? `Saved ${filename} (${sizeKb} KB, ${sampleCount} samples)`
+    : `บันทึกไฟล์ ${filename} (${sizeKb} KB, เสียง ${sampleCount} ไฟล์) แล้ว`);
+}
+
+function copyCode() {
+  const ta = $('presetCode');
+  if (!ta) return;
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(ta.value);
+      ok = true;
+    }
+  } catch (e) {}
+  toast(ok
+    ? (S.lang === 'en' ? 'Copied preset code' : 'คัดลอกโค้ดแล้ว')
+    : (S.lang === 'en' ? 'Long-press code box to copy' : 'กดค้างที่ช่องโค้ดเพื่อคัดลอก'));
+}
+
+async function doLoad() {
+  try {
+    const parsed = parsePresetPayload($('presetIn').value);
+    if (parsed.kind === 'bundle') {
+      const cnt = await importBundledPreset(parsed.data);
+      closeM('presetModal');
+      toast(S.lang === 'en'
+        ? `Loaded preset + ${cnt} sample(s)`
+        : `โหลดพรีเซ็ตและเสียงแซมปลิ้ง ${cnt} ไฟล์เรียบร้อย`);
+    } else {
+      importBank(parsed.data);
+      closeM('presetModal');
+      toast(S.lang === 'en' ? 'Loaded preset' : 'โหลดพรีเซ็ตเรียบร้อย');
+    }
+  } catch (e) {
+    if ($('presetMsg')) {
+      $('presetMsg').textContent = S.lang === 'en'
+        ? 'Invalid preset file or code'
+        : 'ไฟล์หรือโค้ดพรีเซ็ตไม่ถูกต้อง';
+    }
+  }
+}
+
+async function loadFile(e) {
+  const f = e.target && e.target.files && e.target.files[0];
+  if (!f) return;
+  try {
+    const text = await f.text();
+    const parsed = parsePresetPayload(text);
+    if (parsed.kind === 'bundle') {
+      const cnt = await importBundledPreset(parsed.data);
+      closeM('presetModal');
+      toast(S.lang === 'en'
+        ? `Loaded "${f.name}" (${cnt} sample(s))`
+        : `โหลดไฟล์ "${f.name}" (เสียงแซมปลิ้ง ${cnt} ไฟล์) สำเร็จ`);
+    } else {
+      importBank(parsed.data);
+      closeM('presetModal');
+      toast(S.lang === 'en' ? `Loaded "${f.name}"` : `โหลดไฟล์ "${f.name}" สำเร็จ`);
+    }
+  } catch (err) {
+    if ($('presetMsg')) {
+      $('presetMsg').textContent = S.lang === 'en'
+        ? 'Could not load preset file'
+        : 'ไม่สามารถโหลดไฟล์พรีเซ็ตได้';
+    }
+  }
+}
+
+/* ---------- Settings, Language Switcher & Exclusive Stop Modes ---------- */
+function setSwitchMode(barEnd) {
+  S.atBarEnd = !!barEnd;
+  syncTransportUI();
+  syncSettingsUI();
+  save();
+}
+
+function setStopMode(mode) {
+  S.stopMode = normalizeStopMode(mode, S);
+  pendingSamePadStop = false;
+  syncSettingsUI();
+  save();
+}
+
+function setCountIn(on) {
+  S.countIn = !!on;
+  syncSettingsUI();
+  save();
+}
+
+function setCountInSound(id) {
+  if (!INST.some(i => i.id === id)) return;
+  S.countInSound = id;
+  save();
+  triggerSound(id, 3);
+}
+
+function toggleSamePadAtBarEnd() {
+  S.samePadAtBarEnd = !S.samePadAtBarEnd;
+  syncSettingsUI();
+  save();
+}
+
+function updateHoldSec(val) {
+  S.holdStopSec = clampHoldSec(val);
+  syncSettingsUI();
+  save();
+}
+
+function setLanguage(lang) {
+  S.lang = lang === 'en' ? 'en' : 'th';
+  applyLanguageUI();
+  syncSettingsUI();
+  syncSamplerUI();
+  renderPads();
+  renderEditor();
+  renderSamples();
+  renderPedals();
+  midiRender();
+  if ($('presetModal') && !$('presetModal').classList.contains('hidden')) renderPreset();
+  save();
+  toast(S.lang === 'en' ? 'Language: English' : 'เปลี่ยนเป็นภาษาไทยแล้ว');
+}
+
+function applyLanguageUI() {
+  const isEn = S.lang === 'en';
+  if ($('endBarLine1')) $('endBarLine1').textContent = isEn ? 'BAR' : 'จบ';
+  if ($('endBarLine2')) $('endBarLine2').textContent = isEn ? 'END' : 'ห้อง';
+  if ($('footerSettingsLbl')) $('footerSettingsLbl').textContent = isEn ? 'Settings' : 'ตั้งค่า';
+  if ($('settingsTitleLbl')) $('settingsTitleLbl').textContent = isEn ? '⚙️ Bm7studio Settings' : '⚙️ ตั้งค่า Bm7studio';
+  if ($('presetUpdateLinkBtn')) $('presetUpdateLinkBtn').textContent = isEn ? 'Presets/Update' : 'พรีเซ็ต/อัพเดท';
+  if ($('langLabelTxt')) $('langLabelTxt').textContent = isEn ? 'Language' : 'ภาษา (Language)';
+  if ($('setVoicesLbl')) $('setVoicesLbl').textContent = isEn ? '🥁 Drum & Latin Voices (14)' : '🥁 จัดการเสียงกลอง (14 ชิ้น)';
+  if ($('setVoicesSub')) $('setVoicesSub').textContent = isEn ? 'Names • Choke • WAV/MP3' : 'ชื่อ • กลุ่มตัดซ้อน • WAV/MP3';
+  if ($('setPresetLbl')) $('setPresetLbl').textContent = isEn ? 'Pattern + Sample Bundle (.bm7)' : 'พรีเซ็ตแพทเทิร์น + ไฟล์แซมปลิ้งเสียง (.bm7)';
+  if ($('setShareBtn')) $('setShareBtn').textContent = isEn ? '📤 Share Preset' : '📤 แชร์พรีเซ็ต';
+  if ($('setLoadBtn')) $('setLoadBtn').textContent = isEn ? '📥 Load Preset' : '📥 โหลดพรีเซ็ต';
+  if ($('setMidiLbl')) $('setMidiLbl').textContent = isEn ? '🎹 MIDI & Footswitch' : '🎹 MIDI & ฟุตสวิตช์';
+  if ($('setSwitchLbl')) $('setSwitchLbl').textContent = isEn ? 'Slot Switch Timing' : 'จังหวะการเปลี่ยนช่อง (Slot Switch)';
+  if ($('swBarBtn')) $('swBarBtn').textContent = isEn ? 'End of Bar' : 'จบห้อง (Bar End)';
+  if ($('swNowBtn')) $('swNowBtn').textContent = isEn ? 'Instant' : 'เปลี่ยนทันที (Instant)';
+  if ($('setStopModeLbl')) $('setStopModeLbl').textContent = isEn ? 'Pad Stop Mode' : 'โหมดการสั่งหยุดบนปุ่มจังหวะ (Exclusive Stop Mode)';
+  if ($('stopMode_none')) $('stopMode_none').textContent = isEn ? '1. Never Stop on Pad' : '1. ไม่หยุด (แตะซ้ำเล่นต่อ)';
+  if ($('stopMode_samePad')) $('stopMode_samePad').textContent = isEn ? '2. Tap Same Pad to Stop' : '2. แตะช่องเดิมเพื่อหยุด';
+  if ($('stopMode_doubleTap')) $('stopMode_doubleTap').textContent = isEn ? '3. Double-Tap to Stop' : '3. แตะ 2 ครั้งติดเพื่อหยุด';
+  if ($('stopMode_hold')) $('stopMode_hold').textContent = isEn ? '4. Press & Hold to Stop' : '4. กดค้างเพื่อหยุด';
+  if ($('samePadTimingLbl')) $('samePadTimingLbl').textContent = isEn ? 'Same-pad stop timing:' : 'จังหวะหยุดเมื่อแตะช่องเดิม:';
+  if ($('holdSecLbl')) $('holdSecLbl').textContent = isEn ? 'Hold duration (sec):' : 'เวลากดค้าง (วินาที):';
+  if ($('resetTitleLbl')) $('resetTitleLbl').textContent = isEn ? 'Reset All App Data' : 'รีเซ็ตข้อมูลแอปทั้งหมด';
+  if ($('resetDescLbl')) $('resetDescLbl').textContent = isEn ? 'Restore factory defaults & clear saved data' : 'คืนค่าโรงงานและล้างข้อมูลเก่า';
+  if ($('resetBtnLbl')) $('resetBtnLbl').textContent = isEn ? 'Reset' : 'รีเซ็ต';
+  if ($('midiModalTitle')) $('midiModalTitle').textContent = isEn ? '🎹 MIDI & Footswitch' : '🎹 ตั้งค่า MIDI & ฟุตสวิตช์';
+  if ($('midiClearBtn')) $('midiClearBtn').textContent = isEn ? '🗑 Clear MIDI' : '🗑 ล้างค่า MIDI';
+  if ($('midiResetBtn')) $('midiResetBtn').textContent = isEn ? '↺ Defaults' : '↺ ค่าเริ่มต้น';
+  if ($('midiLastLbl')) $('midiLastLbl').textContent = isEn ? 'Last signal:' : 'สัญญาณล่าสุด:';
+}
+
+function syncSettingsUI() {
+  const isEn = S.lang === 'en';
+  if ($('langBtn_th')) {
+    $('langBtn_th').className = !isEn
+      ? 'px-2.5 py-1.5 rounded-xl border border-amber-500 bg-amber-950/80 text-amber-200 font-extrabold text-xs transition'
+      : 'px-2.5 py-1.5 rounded-xl border border-slate-800 bg-[#090c12] text-slate-400 font-semibold text-xs transition';
+  }
+  if ($('langBtn_en')) {
+    $('langBtn_en').className = isEn
+      ? 'px-2.5 py-1.5 rounded-xl border border-amber-500 bg-amber-950/80 text-amber-200 font-extrabold text-xs transition'
+      : 'px-2.5 py-1.5 rounded-xl border border-slate-800 bg-[#090c12] text-slate-400 font-semibold text-xs transition';
+  }
+
+  const onCls = 'px-3 py-2 rounded-xl border border-sky-500 bg-sky-950/80 text-sky-200 font-bold';
+  const offCls = 'px-3 py-2 rounded-xl border border-slate-800 bg-[#090c12] text-slate-400 font-semibold';
+  if ($('swBarBtn')) $('swBarBtn').className = S.atBarEnd ? onCls : offCls;
+  if ($('swNowBtn')) $('swNowBtn').className = !S.atBarEnd ? onCls : offCls;
+
+  ['none', 'samePad', 'doubleTap', 'hold'].forEach(m => {
+    const el = $('stopMode_' + m);
+    if (!el) return;
+    el.className = (S.stopMode === m)
+      ? 'px-2.5 py-2 rounded-xl border border-emerald-500 bg-emerald-950/70 text-emerald-200 font-bold text-left'
+      : 'px-2.5 py-2 rounded-xl border border-slate-800 bg-[#090c12] text-slate-400 font-semibold text-left';
+  });
+
+  if ($('samePadTimingWrap')) {
+    $('samePadTimingWrap').className = (S.stopMode === 'samePad')
+      ? 'pt-1 flex items-center justify-between gap-2'
+      : 'hidden';
+  }
+  if ($('samePadBarBtn')) {
+    $('samePadBarBtn').textContent = S.samePadAtBarEnd
+      ? (isEn ? 'At Bar End' : 'รอจบห้อง (Bar End)')
+      : (isEn ? 'Instant' : 'หยุดทันที (Instant)');
+  }
+  if ($('holdSecWrap')) {
+    $('holdSecWrap').className = (S.stopMode === 'hold')
+      ? 'pt-1 flex items-center justify-between gap-2'
+      : 'hidden';
+  }
+  if ($('holdSecInput')) {
+    $('holdSecInput').value = clampHoldSec(S.holdStopSec);
+  }
+
+  $('countInLbl').textContent = isEn ? 'When Play is pressed' : 'เมื่อกดปุ่ม PLAY';
+  $('countOffBtn').textContent = isEn ? 'Play now' : 'เล่นเลย';
+  $('countOnBtn').textContent = isEn ? '4-beat count-in' : 'นับเข้า 4 จังหวะ';
+  $('countOffBtn').className = !S.countIn ? onCls : offCls;
+  $('countOnBtn').className = S.countIn ? onCls : offCls;
+  $('countSoundLbl').textContent = isEn ? 'Count sound' : 'เสียงนับ';
+  $('countTestBtn').textContent = isEn ? '▶ Test' : '▶ ฟัง';
+  $('countSoundSel').innerHTML = INST.map(i => `<option value="${i.id}">${esc(getVoiceLabel(i))}</option>`).join('');
+  $('countSoundSel').value = S.countInSound;
+}
+
+async function factoryReset() {
+  if (playing) stopPlay();
+  try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+  const allIds = [...INST.map(i => i.id), FOOTER_SAMPLER_ID];
+  for (const keyId of allIds) {
+    delete samples[keyId];
+    try { await idbDo('readwrite', store => store.delete(keyId)); } catch (e) {}
+  }
+  S = makeDefaultState();
+  liveTempo = S.tempo;
+  applySlotTempoOnEnter(S.active, true);
+  syncTempo();
+  syncTransportUI();
+  syncSettingsUI();
+  syncSamplerUI();
+  renderPads();
+  renderPedals();
+  closeM('settingsModal');
+  toast(S.lang === 'en' ? 'App data reset' : 'รีเซ็ตข้อมูลแอปเรียบร้อย');
+}
+
+/* ---------- Web MIDI & Footswitch Mapping with Glowing Green LEDs ---------- */
+let midiSt = ['init', ''];
+let midiAccessObj = null;
+let learningPedalIdx = -1;
+
+function updateMidiLedUI() {
+  const isOk = midiSt[0] === 'ok';
+  const devName = midiSt[1] || '';
+  const isEn = S.lang === 'en';
+
+  const btn = $('midiConnectBtn');
+  const btnLed = $('midiBtnLed');
+  const btnTxt = $('midiBtnTxt');
+  if (btn && btnLed && btnTxt) {
+    if (isOk) {
+      btn.className = 'px-3 py-2 rounded-xl bg-emerald-950/90 text-emerald-200 font-semibold text-xs whitespace-nowrap flex items-center gap-2 border border-emerald-500/70 shadow-[0_0_16px_-3px_rgba(16,185,129,0.75)] transition-all';
+      btnLed.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] animate-pulse';
+      btnTxt.textContent = isEn ? 'MIDI Connected' : 'เชื่อมต่อ MIDI แล้ว';
+    } else {
+      btn.className = 'px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs whitespace-nowrap flex items-center gap-2 border border-blue-400/30 transition-all';
+      btnLed.className = 'w-2.5 h-2.5 rounded-full bg-slate-300/70';
+      btnTxt.textContent = isEn ? '🔍 Connect MIDI' : '🔍 เชื่อมต่อ MIDI';
+    }
+  }
+
+  const setBtn = $('settingsMidiBtn');
+  const mvDot = $('mvDot');
+  const mvStatusTxt = $('mvStatusTxt');
+  if (mvDot) {
+    mvDot.className = isOk
+      ? 'inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]'
+      : 'inline-block w-2.5 h-2.5 rounded-full bg-slate-500';
+  }
+  if (setBtn) {
+    setBtn.className = isOk
+      ? 'w-full text-left px-3.5 py-3 rounded-2xl bg-emerald-950/40 border border-emerald-500/50 text-sm font-bold flex items-center justify-between transition-all'
+      : 'w-full text-left px-3.5 py-3 rounded-2xl bg-[#0e131e] border border-slate-700/80 text-sm font-bold flex items-center justify-between transition-all';
+  }
+  if (mvStatusTxt) {
+    mvStatusTxt.textContent = isOk ? devName : (isEn ? 'Disconnected' : 'ยังไม่เชื่อมต่อ');
+    mvStatusTxt.className = isOk
+      ? 'text-[11px] text-emerald-300 font-semibold truncate max-w-[140px]'
+      : 'text-[11px] text-slate-400 font-normal';
+  }
+}
+
+function midiRender() {
+  const k = midiSt[0];
+  const n = midiSt[1] || '';
+  const isEn = S.lang === 'en';
+  updateMidiLedUI();
+  if (!$('midiTxt')) return;
+  const msgs = isEn ? {
+    init: 'Keyboard/HID ready — Tap Connect MIDI to pair a device',
+    ok: 'Connected: ' + n,
+    noapi: 'Web MIDI not supported in this browser (use Chrome on Android or Keyboard)',
+    none: 'No MIDI device found — Pair Bluetooth/OTG and tap Connect again',
+    denied: 'MIDI permission denied'
+  } : {
+    init: 'พร้อมรับสัญญาณ Keyboard/HID — กดปุ่มขวาเพื่อเชื่อม MIDI',
+    ok: 'เชื่อมต่อแล้ว: ' + n,
+    noapi: 'เบราว์เซอร์นี้ไม่รองรับ Web MIDI (ใช้ Chrome บน Android หรือโหมด Keyboard)',
+    none: 'ไม่พบอุปกรณ์ MIDI — จับคู่บลูทูธ/เสียบสาย OTG แล้วกดเชื่อมต่ออีกครั้ง',
+    denied: 'การเข้าถึง MIDI ถูกปฏิเสธ กรุณาอนุญาตสิทธิ์'
+  };
+  $('midiTxt').textContent = msgs[k] || msgs.init;
+}
+
+function refreshConnectedMidiInputs(access, notifyOnConnect = false) {
+  if (!access) return;
+  const names = [];
+  access.inputs.forEach(inp => {
+    if (inp.state === 'connected') {
+      names.push(inp.name || 'MIDI');
+      inp.onmidimessage = ev => onMidi(ev, inp.name || 'MIDI');
+    }
+  });
+  if (names.length > 0) {
+    const label = names.join(', ');
+    const wasConnected = midiSt[0] === 'ok' && midiSt[1] === label;
+    midiSt = ['ok', label];
+    midiRender();
+    if (notifyOnConnect && !wasConnected) {
+      toast(S.lang === 'en' ? ('Connected ' + label) : ('เชื่อมต่อ ' + label + ' สำเร็จ'));
+    }
+  } else {
+    midiSt = ['none', ''];
+    midiRender();
+  }
+}
+
+async function initMIDI() {
+  try {
+    if (!navigator.requestMIDIAccess) {
+      midiSt = ['noapi', ''];
+      midiRender();
+      return;
+    }
+    const a = await navigator.requestMIDIAccess();
+    midiAccessObj = a;
+    a.onstatechange = () => {
+      refreshConnectedMidiInputs(a, true);
+    };
+    refreshConnectedMidiInputs(a, true);
+  } catch (e) {
+    midiSt = ['denied', ''];
+    midiRender();
+  }
+}
+
+function executeMappedAction(actionId) {
+  if (actionId === 'slot0') selectOrTriggerSlot(0);
+  else if (actionId === 'slot1') selectOrTriggerSlot(1);
+  else if (actionId === 'slot2') selectOrTriggerSlot(2);
+  else if (actionId === 'slot3') selectOrTriggerSlot(3);
+  else if (actionId === 'sampler') triggerSamplerPad();
+  else if (actionId === 'playstop' || actionId === 'stop') togglePlay();
+  else if (actionId === 'tap') tapTempo();
+}
+
+function onMidi(ev, devName) {
+  if (!ev || !ev.data || ev.data.length < 2) return;
+  if (midiSt[0] !== 'ok') {
+    midiSt = ['ok', devName || 'MIDI'];
+    midiRender();
+  }
+
+  const status = ev.data[0] & 0xf0;
+  const d1 = ev.data[1];
+  const d2 = ev.data.length > 2 ? ev.data[2] : 127;
+
+  let code = '';
+  let desc = '';
+  if (status === 0x90 && d2 > 0) {
+    code = 'note:' + d1;
+    desc = `Note On #${d1} (Vel ${d2})`;
+  } else if (status === 0xb0 && d2 > 0) {
+    code = 'cc:' + d1;
+    desc = `CC #${d1} (Val ${d2})`;
+  } else if (status === 0xc0) {
+    code = 'pc:' + d1;
+    desc = `Program Change #${d1}`;
+  } else {
+    return;
+  }
+
+  if ($('midiMon')) $('midiMon').textContent = desc;
+
+  if (learningPedalIdx >= 0 && S.pedals[learningPedalIdx]) {
+    S.pedals[learningPedalIdx].midi = code;
+    learningPedalIdx = -1;
+    renderPedals();
+    syncSamplerUI();
+    save();
+    toast(S.lang === 'en' ? ('Saved ' + code) : ('บันทึกสัญญาณ ' + code + ' แล้ว'));
+    return;
+  }
+
+  S.pedals.forEach(p => {
+    if (p.midi && p.midi === code) {
+      executeMappedAction(p.action);
+    }
+  });
+}
+
+function renderPedals() {
+  const list = $('pedalList');
+  if (!list) return;
+  const isEn = S.lang === 'en';
+  list.innerHTML = PEDAL_ACTIONS.map((act, idx) => {
+    const p = normalizePedal(S.pedals[idx], idx);
+    const isLearning = learningPedalIdx === idx;
+    const keyLabel = p.key === ' ' ? 'SPACE' : (p.key ? p.key.toUpperCase() : '—');
+    const actTitle = isEn ? act.labelEn : act.labelTh;
+    const learnBtnTxt = isLearning
+      ? (isEn ? 'Press MIDI...' : 'กดปุ่ม MIDI...')
+      : (isEn ? '🎯 Learn' : '🎯 จับสัญญาณ');
+    const isSamplerRow = act.id === 'sampler';
+    return `
+      <div class="${isSamplerRow ? 'bg-[#0b1926] border-cyan-500/40' : 'bg-[#0e131e] border-slate-800'} border rounded-2xl p-2.5 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="font-bold ${isSamplerRow ? 'text-cyan-200' : 'text-slate-200'} truncate">${esc(actTitle)}</div>
+          <div class="mono text-[10px] text-slate-400 mt-0.5">
+            MIDI: <span class="text-sky-300">${esc(p.midi || (isEn ? 'None' : 'ไม่ได้ตั้ง'))}</span> • Key: <span class="text-amber-300">${esc(keyLabel)}</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" onclick="startLearnPedal(${idx})" class="px-2.5 py-1.5 rounded-xl border text-xs font-bold ${isLearning ? 'bg-amber-500 text-slate-950 border-amber-300 animate-pulse' : 'bg-[#181f2e] hover:bg-slate-700 text-sky-200 border-slate-700'}">
+            ${learnBtnTxt}
+          </button>
+          <button type="button" onclick="clearSinglePedal(${idx})" class="px-2 py-1.5 rounded-xl bg-[#181f2e] hover:bg-rose-950 text-slate-400 hover:text-rose-200 border border-slate-700 text-xs font-bold">✕</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function startLearnPedal(idx) {
+  learningPedalIdx = (learningPedalIdx === idx) ? -1 : idx;
+  renderPedals();
+}
+
+function clearSinglePedal(idx) {
+  if (!S.pedals[idx]) return;
+  S.pedals[idx].midi = '';
+  S.pedals[idx].key = '';
+  if (learningPedalIdx === idx) learningPedalIdx = -1;
+  renderPedals();
+  syncSamplerUI();
+  save();
+}
+
+function clearAllMidi() {
+  learningPedalIdx = -1;
+  S.pedals.forEach(p => { p.midi = ''; p.key = ''; });
+  renderPedals();
+  syncSamplerUI();
+  save();
+  toast(S.lang === 'en' ? 'Cleared all MIDI mappings' : 'ล้างค่า MIDI ทั้งหมดแล้ว');
+}
+
+function resetDefaultPedals() {
+  learningPedalIdx = -1;
+  S.pedals = PEDAL_ACTIONS.map((_, idx) => normalizePedal(null, idx));
+  renderPedals();
+  syncSamplerUI();
+  save();
+  toast(S.lang === 'en' ? 'Restored default MIDI mappings' : 'คืนค่าเริ่มต้น MIDI & ฟุตสวิตช์แล้ว');
+}
+
+/* ---------- Keyboard / Bluetooth HID Support ---------- */
+window.addEventListener('keydown', (e) => {
+  try {
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+    const k = e.key === ' ' ? ' ' : String(e.key || '').toLowerCase();
+    if (!k) return;
+
+    if ($('midiMon')) $('midiMon').textContent = 'Key: ' + (k === ' ' ? 'SPACE' : k.toUpperCase());
+
+    if (learningPedalIdx >= 0 && S.pedals[learningPedalIdx]) {
+      e.preventDefault();
+      S.pedals[learningPedalIdx].key = k;
+      learningPedalIdx = -1;
+      renderPedals();
+      syncSamplerUI();
+      save();
+      toast(S.lang === 'en' ? 'Saved key binding' : 'บันทึกปุ่มคีย์บอร์ดแล้ว');
+      return;
+    }
+
+    for (const p of S.pedals) {
+      if (p.key && p.key.toLowerCase() === k) {
+        e.preventDefault();
+        executeMappedAction(p.action);
+        break;
+      }
+    }
+  } catch (err) {}
+});
+
+/* ---------- Modal & Toast Helpers ---------- */
+function openM(id) {
+  if (arguments[0] === 'settingsModal') syncSettingsUI();
+  const el = $(id);
+  if (el) el.classList.remove('hidden');
+}
+
+function closeM(id) {
+  const el = $(id);
+  if (el) el.classList.add('hidden');
+  if (id === 'midiModal') learningPedalIdx = -1;
+}
+
+function goSet(sub) {
+  closeM('settingsModal');
+  if (sub === 'midi') {
+    midiRender();
+    renderPedals();
+    openM('midiModal');
+  } else if (sub === 'samples') {
+    openSampleModal();
+  } else if (sub === 'share') {
+    openPresetModal('share');
+  } else if (sub === 'load') {
+    openPresetModal('load');
+  }
+}
+
+let toastTimer = null;
+function toast(msg) {
+  const box = $('toastBox');
+  const txt = $('toastMsg');
+  if (!box || !txt) return;
+  txt.textContent = msg;
+  box.classList.remove('opacity-0');
+  box.classList.add('opacity-100');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    box.classList.remove('opacity-100');
+    box.classList.add('opacity-0');
+  }, 2400);
+}
+
+/* ---------- App Boot ---------- */
+window.addEventListener('DOMContentLoaded', async () => {
+  try {
+    loadState();
+    applyLanguageUI();
+    applySlotTempoOnEnter(S.active, true);
+    syncTempo();
+    syncTransportUI();
+    syncSettingsUI();
+    syncSamplerUI();
+    renderPads();
+    renderPedals();
+    midiRender();
+    await loadSavedSamplesFromIDB();
+    syncSamplerUI();
+  } catch (err) {
+    try {
+      S = makeDefaultState();
+      renderPads();
+      syncSamplerUI();
+    } catch (e) {}
+  }
+});
+</script>
+</body>
+</html>
