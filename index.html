@@ -1045,10 +1045,10 @@ function ensureCtx() {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) {
-        ctx = new AC({ latencyHint: 'interactive' });
+        ctx = new AC({ latencyHint: 0.03 });
         masterGain = ctx.createGain();
-        masterGain.gain.value = 0.95;
-        masterGain.connect(ctx.destination);
+        masterGain.gain.value = 0.7;
+        connectSoftClip(ctx, masterGain);
       }
     }
     if (ctx && ctx.state === 'suspended') {
@@ -1059,6 +1059,7 @@ function ensureCtx() {
       noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
       const data = noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      renderDrums();
     }
     if (ctx && masterGain && !fxReady) {
       fxReady = true;
@@ -1234,41 +1235,46 @@ function triggerSound(instId, velLevel = 2, when = null, gainMul = 1) {
       const src = ctx.createBufferSource();
       src.buffer = custom.buffer;
       const g = ctx.createGain();
-      g.gain.setValueAtTime(gainVal, t);
+      g.gain.value = gainVal;
       src.connect(g);
       g.connect(dest);
       src.start(t);
 
-      registerChokeStop(grp, (cutTime) => {
-        const ct = Math.max(ctx.currentTime, cutTime || ctx.currentTime);
-        g.gain.cancelScheduledValues(ct);
-        g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), ct);
-        g.gain.exponentialRampToValueAtTime(0.0001, ct + 0.012);
-        try { src.stop(ct + 0.015); } catch (e) {}
-      });
+      registerChokeStop(grp, makeChoke(src, g));
       return;
     }
 
+    // ใช้เสียงที่เรนเดอร์ไว้ล่วงหน้า (เบากว่าสร้างออสซิลเลเตอร์/ฟิลเตอร์ใหม่ทุกโน้ต)
     const out = ctx.createGain();
-    out.gain.setValueAtTime(gainVal, t);
+    out.gain.value = gainVal;
     out.connect(dest);
+    const pre = drumBufs[instId];
+    if (pre) {
+      const src = ctx.createBufferSource();
+      src.buffer = pre;
+      src.connect(out);
+      src.onended = () => { src.disconnect(); out.disconnect(); };
+      src.start(t);
+      registerChokeStop(grp, makeChoke(src, out));
+    } else {
+      synthDrum(ctx, instId, t, out);
+      registerChokeStop(grp, makeChoke(null, out));
+    }
+  } catch (e) {}
+}
 
-    const stopFns = [];
-    const trackNode = (node, gNode) => {
-      stopFns.push((cutTime) => {
-        const ct = Math.max(ctx.currentTime, cutTime || ctx.currentTime);
-        if (gNode) {
-          gNode.gain.cancelScheduledValues(ct);
-          gNode.gain.setValueAtTime(Math.max(0.0001, gNode.gain.value), ct);
-          gNode.gain.exponentialRampToValueAtTime(0.0001, ct + 0.012);
-        }
-        try { node.stop(ct + 0.015); } catch (e) {}
-      });
-    };
+function makeChoke(src, gainNode) {
+  return (cutTime) => {
+    const ct = Math.max(ctx.currentTime, cutTime || 0);
+    gainNode.gain.setTargetAtTime(0, ct, 0.004);
+    if (src) { try { src.stop(ct + 0.04); } catch (e) {} }
+  };
+}
 
+function synthDrum(c, instId, t, out) {
     if (instId === 'kick') {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
+      const osc = c.createOscillator();
+      const g = c.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(145, t);
       osc.frequency.exponentialRampToValueAtTime(42, t + 0.14);
@@ -1276,10 +1282,9 @@ function triggerSound(instId, velLevel = 2, when = null, gainMul = 1) {
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
       osc.connect(g); g.connect(out);
       osc.start(t); osc.stop(t + 0.35);
-      trackNode(osc, g);
     } else if (instId === 'snare') {
-      const osc = ctx.createOscillator();
-      const og = ctx.createGain();
+      const osc = c.createOscillator();
+      const og = c.createGain();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(195, t);
       osc.frequency.exponentialRampToValueAtTime(95, t + 0.11);
@@ -1287,41 +1292,38 @@ function triggerSound(instId, velLevel = 2, when = null, gainMul = 1) {
       og.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
       osc.connect(og); og.connect(out);
       osc.start(t); osc.stop(t + 0.17);
-      trackNode(osc, og);
 
       if (noiseBuf) {
-        const n = ctx.createBufferSource();
+        const n = c.createBufferSource();
         n.buffer = noiseBuf;
-        const flt = ctx.createBiquadFilter();
+        const flt = c.createBiquadFilter();
         flt.type = 'highpass';
         flt.frequency.setValueAtTime(1100, t);
-        const ng = ctx.createGain();
+        const ng = c.createGain();
         ng.gain.setValueAtTime(0.85, t);
         ng.gain.exponentialRampToValueAtTime(0.001, t + 0.21);
         n.connect(flt); flt.connect(ng); ng.connect(out);
         n.start(t); n.stop(t + 0.22);
-        trackNode(n, ng);
       }
     } else if (instId === 'chh' || instId === 'ohh') {
       if (noiseBuf) {
         const dur = instId === 'chh' ? 0.065 : 0.34;
-        const n = ctx.createBufferSource();
+        const n = c.createBufferSource();
         n.buffer = noiseBuf;
-        const hp = ctx.createBiquadFilter();
+        const hp = c.createBiquadFilter();
         hp.type = 'highpass';
         hp.frequency.setValueAtTime(6500, t);
-        const ng = ctx.createGain();
+        const ng = c.createGain();
         ng.gain.setValueAtTime(0.65, t);
         ng.gain.exponentialRampToValueAtTime(0.001, t + dur);
         n.connect(hp); hp.connect(ng); ng.connect(out);
         n.start(t); n.stop(t + dur + 0.01);
-        trackNode(n, ng);
       }
     } else if (instId === 'ltom' || instId === 'htom') {
       const f0 = instId === 'ltom' ? 115 : 175;
       const f1 = instId === 'ltom' ? 58 : 88;
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
+      const osc = c.createOscillator();
+      const g = c.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(f0, t);
       osc.frequency.exponentialRampToValueAtTime(f1, t + 0.22);
@@ -1329,45 +1331,42 @@ function triggerSound(instId, velLevel = 2, when = null, gainMul = 1) {
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
       osc.connect(g); g.connect(out);
       osc.start(t); osc.stop(t + 0.29);
-      trackNode(osc, g);
     } else if (instId === 'crash' || instId === 'ride') {
       if (noiseBuf) {
         const dur = instId === 'crash' ? 0.75 : 0.45;
         const freq = instId === 'crash' ? 4200 : 5400;
-        const n = ctx.createBufferSource();
+        const n = c.createBufferSource();
         n.buffer = noiseBuf;
-        const bp = ctx.createBiquadFilter();
+        const bp = c.createBiquadFilter();
         bp.type = 'bandpass';
         bp.frequency.setValueAtTime(freq, t);
         bp.Q.setValueAtTime(1.2, t);
-        const ng = ctx.createGain();
+        const ng = c.createGain();
         ng.gain.setValueAtTime(0.75, t);
         ng.gain.exponentialRampToValueAtTime(0.001, t + dur);
         n.connect(bp); bp.connect(ng); ng.connect(out);
         n.start(t); n.stop(t + dur + 0.01);
-        trackNode(n, ng);
       }
     } else if (instId === 'clap') {
       if (noiseBuf) {
         [0, 0.012, 0.024].forEach((offset, idx) => {
-          const n = ctx.createBufferSource();
+          const n = c.createBufferSource();
           n.buffer = noiseBuf;
-          const bp = ctx.createBiquadFilter();
+          const bp = c.createBiquadFilter();
           bp.type = 'bandpass';
           bp.frequency.setValueAtTime(1500, t + offset);
           bp.Q.setValueAtTime(1.5, t + offset);
-          const ng = ctx.createGain();
+          const ng = c.createGain();
           const dur = idx === 2 ? 0.18 : 0.04;
           ng.gain.setValueAtTime(0.75, t + offset);
           ng.gain.exponentialRampToValueAtTime(0.001, t + offset + dur);
           n.connect(bp); bp.connect(ng); ng.connect(out);
           n.start(t + offset); n.stop(t + offset + dur + 0.01);
-          trackNode(n, ng);
         });
       }
     } else if (instId === 'rim') {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
+      const osc = c.createOscillator();
+      const g = c.createGain();
       osc.type = 'square';
       osc.frequency.setValueAtTime(480, t);
       osc.frequency.exponentialRampToValueAtTime(220, t + 0.04);
@@ -1375,10 +1374,9 @@ function triggerSound(instId, velLevel = 2, when = null, gainMul = 1) {
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
       osc.connect(g); g.connect(out);
       osc.start(t); osc.stop(t + 0.06);
-      trackNode(osc, g);
     } else if (instId === 'conga' || instId === 'bongo') {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
+      const osc = c.createOscillator();
+      const g = c.createGain();
       osc.type = 'triangle';
       const f0 = instId === 'conga' ? 245 : 390;
       const f1 = instId === 'conga' ? 155 : 265;
@@ -1388,45 +1386,67 @@ function triggerSound(instId, velLevel = 2, when = null, gainMul = 1) {
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
       osc.connect(g); g.connect(out);
       osc.start(t); osc.stop(t + 0.2);
-      trackNode(osc, g);
     } else if (instId === 'cowbell') {
       [540, 800].forEach(freq => {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
+        const osc = c.createOscillator();
+        const g = c.createGain();
         osc.type = 'square';
         osc.frequency.setValueAtTime(freq, t);
-        const bp = ctx.createBiquadFilter();
+        const bp = c.createBiquadFilter();
         bp.type = 'bandpass';
         bp.frequency.setValueAtTime(700, t);
         g.gain.setValueAtTime(0.35, t);
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
         osc.connect(bp); bp.connect(g); g.connect(out);
         osc.start(t); osc.stop(t + 0.19);
-        trackNode(osc, g);
       });
     } else if (instId === 'shaker') {
       if (noiseBuf) {
-        const n = ctx.createBufferSource();
+        const n = c.createBufferSource();
         n.buffer = noiseBuf;
-        const bp = ctx.createBiquadFilter();
+        const bp = c.createBiquadFilter();
         bp.type = 'bandpass';
         bp.frequency.setValueAtTime(6200, t);
         bp.Q.setValueAtTime(2.2, t);
-        const ng = ctx.createGain();
+        const ng = c.createGain();
         ng.gain.setValueAtTime(0.6, t);
         ng.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
         n.connect(bp); bp.connect(ng); ng.connect(out);
         n.start(t); n.stop(t + 0.12);
-        trackNode(n, ng);
       }
     }
+}
 
-    if (grp > 0 && stopFns.length) {
-      registerChokeStop(grp, (cutTime) => {
-        stopFns.forEach(fn => fn(cutTime));
-      });
-    }
-  } catch (e) {}
+const drumBufs = {};
+const DRUM_LEN = { kick: .36, snare: .23, chh: .08, ohh: .36, ltom: .3, htom: .3, crash: .77, ride: .47, clap: .22, rim: .07, conga: .21, bongo: .21, cowbell: .2, shaker: .13 };
+function renderDrums() {
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!OAC) return;
+  Object.keys(DRUM_LEN).forEach(id => {
+    try {
+      const off = new OAC(1, Math.ceil(ctx.sampleRate * DRUM_LEN[id]), ctx.sampleRate);
+      synthDrum(off, id, 0, off.destination);
+      off.oncomplete = e => { drumBufs[id] = e.renderedBuffer; };
+      off.startRendering();
+    } catch (e) {}
+  });
+}
+
+// ตัดยอดคลื่นแบบนุ่ม: ต่ำกว่า 0.8 เสียงเหมือนเดิม เกินจากนั้นค่อยๆ โค้ง ไม่ให้แตก
+function connectSoftClip(c, input) {
+  const pre = c.createGain();
+  pre.gain.value = 0.25;
+  const shaper = c.createWaveShaper();
+  const curve = new Float32Array(4097);
+  for (let i = 0; i < curve.length; i++) {
+    const y = (i / 2048 - 1) * 4;
+    const m = Math.abs(y);
+    curve[i] = m <= 0.8 ? y : Math.sign(y) * (0.8 + 0.18 * Math.tanh((m - 0.8) / 0.18));
+  }
+  shaper.curve = curve;
+  input.connect(pre);
+  pre.connect(shaper);
+  shaper.connect(c.destination);
 }
 
 /* ---------- Footer Sampling Pad UI & Management ---------- */
@@ -2057,7 +2077,7 @@ function startPlay(useCountIn = false) {
   pendingSamePadStop = false;
   lastPlayTxt = '';
   dynLast.clear();
-  nextNoteTime = ctx ? (ctx.currentTime + 0.008) : 0;
+  nextNoteTime = ctx ? (ctx.currentTime + 0.08) : 0;
 
   syncTransportUI();
   updateActiveSlotBlink();
@@ -3967,6 +3987,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     midiRender();
     setHealth(60);
     await loadSavedSamplesFromIDB();
+    ensureCtx(); // เตรียมระบบเสียงและเสียงกลองตั้งแต่เปิดแอป
     syncSamplerUI();
     startHealthMonitor();
   } catch (err) {
