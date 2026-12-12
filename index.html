@@ -3320,6 +3320,7 @@ function renderPreset() {
     <p class="text-slate-300 leading-relaxed">${isEn
       ? `Select a <span class="mono text-sky-300 font-bold">.bm7</span> (or <span class="mono">.json</span>) bundle to load <strong>all 4 pad patterns and embedded audio samples</strong> into Bank ${b}.`
       : `เลือกไฟล์พรีเซ็ต <span class="mono text-sky-300 font-bold">.bm7</span> (หรือ <span class="mono">.json</span>) เพื่อนำเข้าทั้ง <strong>แพทเทิร์นกลอง 4 ช่อง และไฟล์แซมปลิ้งเสียงทั้งหมด</strong> เข้าสู่ Bank ${b}`}</p>
+    <p style="color:#f87171" class="font-bold leading-relaxed">${isEn ? 'If a .bm7 file cannot be loaded, remove .bm7 and rename the file to .json' : 'ในกรณีไม่สามารถโหลดไฟล์ .bm7 ได้ ให้ลบและตั้งชื่อไฟล์เป็น .json'}</p>
     <label class="block w-full py-3.5 px-4 rounded-xl bg-[#0ea5e9] hover:bg-sky-400 text-slate-950 font-extrabold text-center cursor-pointer shadow transition">
       📁 ${isEn ? 'Choose .bm7 / .json File' : 'เลือกไฟล์พรีเซ็ต (.bm7 / .json)'}
       <input type="file" accept=".bm7,.json,application/json,text/plain" onchange="loadFile(event)" class="hidden">
