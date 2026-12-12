@@ -362,6 +362,7 @@
           <div class="ed-seg" role="group" aria-label="ชนิดโน้ต"><button type="button" id="div8Btn" onclick="setSlotDiv(8)"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><ellipse cx="5.5" cy="18" rx="3.8" ry="2.9" fill="currentColor" stroke="none"/><path d="M9 18V3"/><path d="M9 3q7 2 6 8"/></svg><span id="div8Lbl"></span></button><button type="button" id="div16Btn" onclick="setSlotDiv(16)"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><ellipse cx="5.5" cy="18" rx="3.8" ry="2.9" fill="currentColor" stroke="none"/><path d="M9 18V3"/><path d="M9 3q7 2 6 8"/><path d="M9 7q7 2 6 8"/></svg><span id="div16Lbl"></span></button><button type="button" id="div32Btn" onclick="setSlotDiv(32)"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><ellipse cx="5.5" cy="18" rx="3.8" ry="2.9" fill="currentColor" stroke="none"/><path d="M9 18V3"/><path d="M9 3q7 2 6 8"/><path d="M9 7q7 2 6 8"/><path d="M9 11q7 2 6 8"/></svg><span id="div32Lbl"></span></button></div>
           <button type="button" id="fillFlagBtn" onclick="toggleSlotFill()" class="px-2.5 py-1.5 rounded-xl bg-[#181f2e] border border-slate-700 font-bold text-slate-300">⚡ Fill: ปิด</button>
           <button type="button" id="fillExtraBtn" onclick="toggleSlotFillExtra()" class="hidden px-2.5 py-1.5 rounded-xl bg-[#181f2e] border border-slate-700 font-bold text-slate-300">+1 จังหวะ: ปิด</button>
+          <button type="button" id="autoDynBtn" onclick="toggleSlotAutoDyn()" class="px-2.5 py-1.5 rounded-xl bg-[#181f2e] border border-slate-700 font-bold text-slate-300">✨ ออโต้ไดนามิก: ปิด</button>
           <button type="button" id="lockTempoBtn" onclick="toggleSlotLockTempo()" class="px-2.5 py-1.5 rounded-xl bg-[#181f2e] border border-slate-700 font-bold text-slate-300">🔓 ไม่ล็อค</button>
           <div id="lockedBpmWrap" class="hidden items-center gap-1 bg-amber-950/50 border border-amber-500/40 rounded-xl px-2 py-1">
             <span class="text-[11px] text-amber-300">BPM:</span>
@@ -683,6 +684,27 @@ function defVoiceNames() {
   return obj;
 }
 
+/* ---------- Voice FX: Reverb / Low cut / High cut (ต่อเสียงกลองแต่ละชิ้น) ---------- */
+const FX_REV = [0, 0.12, 0.25, 0.4, 0.6];          // ปริมาณรีเวิร์บ
+const FX_LC = [0, 80, 150, 300, 600];              // โลคัท (ตัดเสียงต่ำ) Hz
+const FX_HC = [0, 12000, 8000, 5000, 3000];        // ไฮคัท (ตัดเสียงสูง) Hz
+
+function clampFxEntry(e) {
+  e = e || {};
+  const lc = +e.lc, hc = +e.hc;
+  return {
+    rv: Math.max(0, Math.min(1, +e.rv || 0)),
+    lc: lc >= 20 && lc <= 2000 ? Math.round(lc) : 0,
+    hc: hc >= 1000 && hc <= 20000 ? Math.round(hc) : 0
+  };
+}
+
+function defFx() {
+  const obj = {};
+  INST.forEach(i => { obj[i.id] = { rv: 0, lc: 0, hc: 0 }; });
+  return obj;
+}
+
 function defChokeGroups() {
   const obj = {};
   INST.forEach(i => { obj[i.id] = clampChokeGroup(i.defChoke); });
@@ -738,6 +760,7 @@ function makeDefaultSlot(idx) {
     lockedBpm: idx === 2 ? 82 : 125,
     isFill: idx === 3,
     fillExtra: false,
+    autoDyn: false,
     steps: emptySteps()
   };
 }
@@ -768,6 +791,7 @@ function makeDefaultState() {
     samplerVol: 1.0,
     voiceNames: defVoiceNames(),
     chokeGroups: defChokeGroups(),
+    fx: defFx(),
     vol: defVols(),
     pedals: PEDAL_ACTIONS.map((_, idx) => normalizePedal(null, idx)),
     banks: [0, 1, 2, 3].map(() => ({
@@ -825,6 +849,12 @@ function loadState() {
       });
     }
 
+    if (parsed.fx && typeof parsed.fx === 'object') {
+      INST.forEach(i => {
+        if (parsed.fx[i.id]) S.fx[i.id] = clampFxEntry(parsed.fx[i.id]);
+      });
+    }
+
     if (parsed.vol && typeof parsed.vol === 'object') {
       INST.forEach(i => {
         if (typeof parsed.vol[i.id] === 'number' && !isNaN(parsed.vol[i.id])) {
@@ -858,6 +888,7 @@ function loadState() {
         dst.lockedBpm = Math.max(40, Math.min(240, Number(srcSlot.lockedBpm) || 125));
         dst.isFill = !!srcSlot.isFill;
         dst.fillExtra = !!srcSlot.fillExtra;
+        dst.autoDyn = !!srcSlot.autoDyn;
         if (srcSlot.steps && typeof srcSlot.steps === 'object') {
           INST.forEach(inst => {
             const arr = srcSlot.steps[inst.id];
@@ -967,6 +998,67 @@ let ctx = null;
 let noiseBuf = null;
 let masterGain = null;
 const activeVoicesByChoke = {};
+let reverbIn = null;
+let fxReady = false;
+const voiceBus = {};
+
+function initFxGraph() {
+  if (!ctx || !masterGain || reverbIn) return;
+  const len = Math.floor(ctx.sampleRate * 1.9);
+  const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  const fadeIn = Math.floor(ctx.sampleRate * 0.012);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    for (let i = 0; i < len; i++) {
+      const env = Math.pow(1 - i / len, 2.6) * (i < fadeIn ? i / fadeIn : 1);
+      d[i] = (Math.random() * 2 - 1) * env;
+    }
+  }
+  const conv = ctx.createConvolver();
+  conv.buffer = ir;
+  const ret = ctx.createGain();
+  ret.gain.value = 0.8;
+  conv.connect(ret);
+  ret.connect(masterGain);
+  reverbIn = conv;
+}
+
+// เส้นทางเสียงของกลองแต่ละชิ้น: input → โลคัท → ไฮคัท → master (+ ส่งเข้ารีเวิร์บ)
+function getVoiceBus(instId) {
+  if (voiceBus[instId]) return voiceBus[instId];
+  initFxGraph();
+  const input = ctx.createGain();
+  const hp = ctx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.Q.value = 0.707;
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.Q.value = 0.707;
+  const send = ctx.createGain();
+  send.gain.value = 0;
+  input.connect(hp);
+  hp.connect(lp);
+  lp.connect(masterGain);
+  lp.connect(send);
+  send.connect(reverbIn);
+  voiceBus[instId] = { input, hp, lp, send };
+  applyVoiceFx(instId);
+  return voiceBus[instId];
+}
+
+function applyVoiceFx(instId) {
+  const b = voiceBus[instId];
+  if (!b || !ctx) return;
+  const f = clampFxEntry(S.fx && S.fx[instId]);
+  const t = ctx.currentTime;
+  b.hp.frequency.setTargetAtTime(f.lc > 0 ? f.lc : 10, t, 0.01);
+  b.lp.frequency.setTargetAtTime(f.hc > 0 ? f.hc : Math.min(22000, ctx.sampleRate / 2 - 100), t, 0.01);
+  b.send.gain.setTargetAtTime(f.rv, t, 0.01);
+}
+
+function applyAllVoiceFx() {
+  INST.forEach(i => applyVoiceFx(i.id));
+}
 
 function ensureCtx() {
   try {
@@ -987,6 +1079,10 @@ function ensureCtx() {
       noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
       const data = noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    }
+    if (ctx && masterGain && !fxReady) {
+      fxReady = true;
+      INST.forEach(i => getVoiceBus(i.id));
     }
     if (ctx) {
       const allIds = [...INST.map(i => i.id), FOOTER_SAMPLER_ID];
@@ -1138,14 +1234,15 @@ function triggerSamplerPad() {
   } catch (e) {}
 }
 
-function triggerSound(instId, velLevel = 2, when = null) {
+function triggerSound(instId, velLevel = 2, when = null, gainMul = 1) {
   try {
     ensureCtx();
     if (!ctx || !masterGain) return;
     const t = when != null ? Math.max(ctx.currentTime, when) : ctx.currentTime;
     const velGain = velLevel === 1 ? 0.45 : (velLevel === 3 ? 1.0 : 0.75);
     const masterVol = (S.vol && S.vol[instId] !== undefined) ? S.vol[instId] : 0.85;
-    const gainVal = Math.max(0, Math.min(1.5, velGain * masterVol));
+    const gainVal = Math.max(0, Math.min(1.5, velGain * masterVol * gainMul));
+    const dest = (gainVal > 0.001 && getVoiceBus(instId)) ? voiceBus[instId].input : masterGain;
     if (gainVal <= 0.001) return;
 
     const grp = clampChokeGroup(S.chokeGroups && S.chokeGroups[instId]);
@@ -1160,7 +1257,7 @@ function triggerSound(instId, velLevel = 2, when = null) {
       const g = ctx.createGain();
       g.gain.setValueAtTime(gainVal, t);
       src.connect(g);
-      g.connect(masterGain);
+      g.connect(dest);
       src.start(t);
 
       registerChokeStop(grp, (cutTime) => {
@@ -1175,7 +1272,7 @@ function triggerSound(instId, velLevel = 2, when = null) {
 
     const out = ctx.createGain();
     out.gain.setValueAtTime(gainVal, t);
-    out.connect(masterGain);
+    out.connect(dest);
 
     const stopFns = [];
     const trackNode = (node, gNode) => {
@@ -1758,17 +1855,102 @@ function scheduleVisualEvent(ev) {
   }
 }
 
+/* ---------- Auto Dynamics: ไดนามิกแบบมือกลองอาชีพ ----------
+   หลักการ: ฐานคือระดับเบา/กลาง/ดังที่เขียนไว้ (ลำดับไม่เคยสลับกัน)
+   1) น้ำหนักตามตำแหน่งจังหวะ: ตัวตกหนัก ตัวยก(&)เบากว่า ตัว e/a เบาสุด
+   2) แต่ละชิ้นมีบทบาท: ไฮแฮท/ไรด์/เชคเกอร์ = คีย์เวลา, สแนร์เน้นจังหวะ 2-4 (backbeat),
+      เสียงผี (ghost) เบาและแปรผันมากกว่า, กระเดื่องหนักที่จังหวะ 1 และเบาลงเมื่อซิงโคเปต
+   3) ตีรัวชิ้นเดิมติดกัน ตัวหลังเบาลง (มืออ่อนกว่า/แรงเด้ง)
+   4) Fill ไล่ขึ้นเป็น crescendo, 2 ห้องยกน้ำหนักช่วงท้ายก่อนวนกลับ
+   5) สุ่มเล็กน้อยแบบกระจุกรอบค่ากลาง + ความรู้สึกที่ลอยช้า ๆ ทีละห้อง ไม่สุ่มมั่ว */
+const DYN_ROLE = {
+  chh: 'time', ohh: 'time', ride: 'time', shaker: 'time',
+  kick: 'kick', snare: 'snare', rim: 'snare', clap: 'snare',
+  ltom: 'tom', htom: 'tom', crash: 'crash',
+  conga: 'perc', bongo: 'perc', cowbell: 'perc'
+};
+let dynDrift = 0;
+
+function dynRand() {
+  return Math.random() + Math.random() - 1; // -1..1 กระจุกใกล้ 0
+}
+
+function autoDynMul(slot, instId, vel, pos, row) {
+  const len = barLen(slot);
+  const beats = len / 8;
+  const bars = slot.bars === 2 ? 2 : 1;
+  const inBar = pos % len;
+  const beatIdx = Math.floor(inBar / 8);
+  const sub = inBar % 8; // 0 = ตรงจังหวะ, 4 = &, 2/6 = e/a, เลขคี่ = เขบ็ต 3 ชั้น
+  const barIdx = Math.floor(pos / len);
+  const role = DYN_ROLE[instId] || 'perc';
+
+  const subW = sub === 0 ? 1 : (sub === 4 ? 0.8 : ((sub === 2 || sub === 6) ? 0.64 : 0.5));
+  const beatW = beats === 4 ? [1.0, 0.92, 0.97, 0.92][beatIdx] : [1.0, 0.93][beatIdx];
+  const backbeat = sub === 0 && (beats === 4 ? (beatIdx === 1 || beatIdx === 3) : beatIdx === 1);
+
+  let m;
+  if (role === 'time') {
+    m = 1 - 0.8 * (1 - beatW * subW);
+  } else if (role === 'kick') {
+    m = (beatIdx === 0 && sub === 0) ? 1.05
+      : sub === 0 ? ((beats === 4 && beatIdx === 2) ? 1.0 : 0.95)
+      : (sub === 4 ? 0.88 : 0.8);
+  } else if (role === 'snare') {
+    if (backbeat) m = 1.04;
+    else if (vel === 1) m = 0.78;
+    else m = 0.9 * (sub === 0 ? 1 : (sub === 4 ? 0.94 : 0.88));
+  } else if (role === 'tom') {
+    m = 0.9 + 0.12 * (sub === 0 ? 1 : (sub === 4 ? 0.6 : 0.3));
+  } else if (role === 'crash') {
+    m = sub === 0 ? ((beatIdx === 0 && barIdx % bars === 0) ? 1.04 : 1.0) : 0.92;
+  } else {
+    m = 1 - 0.5 * (1 - beatW * subW);
+  }
+
+  // ตีรัวชิ้นเดิม: ตัวหลังเบาลง (ไม่รวมคีย์เวลา เพราะมีน้ำหนักตัวตก/ตัวยกอยู่แล้ว)
+  if (role !== 'time') {
+    const p1 = pos > 0 ? normVel(row[playTick(slot, pos - 1)]) : 0;
+    const p2 = pos > 1 ? normVel(row[playTick(slot, pos - 2)]) : 0;
+    if (p1 > 0) m *= 0.88; else if (p2 > 0) m *= 0.94;
+  }
+
+  // Fill = crescendo ไล่ขึ้นไปจบแรง / 2 ห้อง = ยกน้ำหนักช่วงท้ายก่อนวนกลับ
+  const total = slotSteps(slot) + slotExtra(slot);
+  if (slot.isFill) {
+    const prog = total > 1 ? pos / (total - 1) : 1;
+    m *= 0.88 + 0.2 * prog;
+  } else if (bars === 2 && barIdx === 1 && beatIdx === beats - 1 && (role === 'snare' || role === 'tom' || role === 'kick')) {
+    m *= 1.03;
+  }
+
+  // สุ่มแบบมีขอบเขต: ghost แปรผันมากกว่า, ตัวเน้นนิ่งกว่า
+  let amp = role === 'time' ? 0.06 : (role === 'perc' ? 0.045 : (role === 'kick' ? 0.04 : 0.05));
+  if (vel === 1) amp += 0.04;
+  if (vel === 3) amp *= 0.7;
+  m *= (1 + dynRand() * amp) * (1 + dynDrift);
+
+  // คงลำดับ เบา < กลาง < ดัง ตามที่เขียนไว้เสมอ
+  const lo = vel === 3 ? 0.82 : (vel === 2 ? 0.72 : 0.6);
+  return Math.max(lo, Math.min(1.08, m));
+}
+
 function scheduleAudioStep(pos, when) {
   const activeIdx = S.active;
   const slot = getSlot(activeIdx);
   const stepToPlay = playTick(slot, pos);
+
+  // ความรู้สึกโดยรวมลอยช้า ๆ ทีละห้อง (±4%) ไม่กระโดด
+  if (slot.autoDyn && pos % barLen(slot) === 0) {
+    dynDrift = Math.max(-0.04, Math.min(0.04, dynDrift * 0.6 + (Math.random() - 0.5) * 0.05));
+  }
 
   for (let i = 0; i < INST.length; i++) {
     const inst = INST[i];
     const row = slot.steps[inst.id];
     const vel = row ? normVel(row[stepToPlay]) : 0;
     if (vel > 0) {
-      triggerSound(inst.id, vel, when);
+      triggerSound(inst.id, vel, when, slot.autoDyn ? autoDynMul(slot, inst.id, vel, pos, row) : 1);
     }
   }
 
@@ -2094,7 +2276,7 @@ function renderPads() {
           <div class="flex items-center justify-between gap-1.5">
             <div class="flex items-center gap-1.5">
               <span class="px-2.5 py-1 rounded-full text-xs font-extrabold ${th.badgeBg}">${esc(slotTag)}</span>
-              <span class="px-2.5 py-1 rounded-full bg-[#1a202e]/90 border border-slate-700/70 mono text-xs font-bold text-slate-200">${slot.bars === 2 ? 2 : 1} ${isEn ? 'bar' : 'ห้อง'}${slot.beats === 2 ? ' · 2/4' : ''}</span>
+              <span class="px-2.5 py-1 rounded-full bg-[#1a202e]/90 border border-slate-700/70 mono text-xs font-bold text-slate-200">${slot.bars === 2 ? 2 : 1} ${isEn ? 'bar' : 'ห้อง'}${slot.beats === 2 ? ' · 2/4' : ''}${slot.autoDyn ? ' · ✨' : ''}</span>
             </div>
             ${slot.lockTempo
               ? `<span class="px-2.5 py-1 rounded-full bg-[#2e230d] border border-amber-500/50 text-amber-300 mono text-xs font-extrabold flex items-center gap-1"><span>🔒</span><span>${slot.lockedBpm}</span></span>`
@@ -2181,6 +2363,16 @@ function renderEditor() {
       : (isEn ? '⚡ Fill: OFF' : '⚡ Fill: ปิด');
     $('fillFlagBtn').className = slot.isFill
       ? 'px-2.5 py-1.5 rounded-xl bg-purple-950/90 border border-purple-500 font-bold text-purple-200'
+      : 'px-2.5 py-1.5 rounded-xl bg-[#181f2e] border border-slate-700 font-bold text-slate-300';
+  }
+  if ($('autoDynBtn')) {
+    const on = !!slot.autoDyn;
+    $('autoDynBtn').textContent = '✨ ' + (isEn ? 'Auto Dynamics: ' : 'ออโต้ไดนามิก: ') + (on ? (isEn ? 'ON' : 'เปิด') : (isEn ? 'OFF' : 'ปิด'));
+    $('autoDynBtn').title = isEn
+      ? 'Plays like a pro drummer: accents on strong beats, softer off-beats and ghost notes, backbeat on snare, small natural variations'
+      : 'ตีเหมือนมือกลองอาชีพ: เน้นตัวตก เบาตัวยก สแนร์เน้นจังหวะ 2-4 เสียงผีเบา มีความแปรผันเล็กน้อยแบบธรรมชาติ';
+    $('autoDynBtn').className = on
+      ? 'px-2.5 py-1.5 rounded-xl bg-emerald-950/90 border border-emerald-500 font-bold text-emerald-200'
       : 'px-2.5 py-1.5 rounded-xl bg-[#181f2e] border border-slate-700 font-bold text-slate-300';
   }
   if ($('fillExtraBtn')) {
@@ -2370,6 +2562,15 @@ function toggleSlotFill() {
   save();
 }
 
+function toggleSlotAutoDyn() {
+  const slot = getSlot(editingSlotIdx);
+  if (!slot) return;
+  slot.autoDyn = !slot.autoDyn;
+  renderEditor();
+  renderPads();
+  save();
+}
+
 function toggleSlotFillExtra() {
   const slot = getSlot(editingSlotIdx);
   if (!slot || !slot.isFill) return;
@@ -2435,6 +2636,7 @@ function copyCurrentRhythm() {
     bars: slot.bars,
     div: slot.div,
     beats: slot.beats,
+    autoDyn: !!slot.autoDyn,
     name: slot.name,
     from: 'B' + (S.bank + 1) + '·' + (editingSlotIdx + 1)
   };
@@ -2455,6 +2657,7 @@ function pasteRhythm() {
   INST.forEach(inst => { steps[inst.id] = rhythmClipboard.steps[inst.id].slice(); });
   slot.steps = steps;
   applyMeter(slot, rhythmClipboard.bars, rhythmClipboard.div, rhythmClipboard.beats || 4);
+  slot.autoDyn = !!rhythmClipboard.autoDyn;
   renderEditor();
   renderPads();
   save();
@@ -2506,6 +2709,7 @@ function renderSamples() {
     const defaultPlaceholder = isEn ? inst.enName : inst.name;
     const chokeVal = clampChokeGroup(S.chokeGroups && S.chokeGroups[inst.id]);
     const volPct = Math.round(((S.vol && S.vol[inst.id] !== undefined) ? S.vol[inst.id] : inst.defVol) * 100);
+    const fx = clampFxEntry(S.fx && S.fx[inst.id]);
     const rec = samples[inst.id];
     const hasCustomAudio = !!(rec && rec.data);
 
@@ -2547,6 +2751,13 @@ function renderSamples() {
           </div>
         </div>
 
+        <div class="grid grid-cols-3 gap-1.5 text-[11px]">
+          ${[['rv', isEn ? 'Reverb' : 'รีเวิร์บ', fx.rv > 0 ? Math.round(fx.rv * 100) + '%' : (isEn ? 'Off' : 'ปิด')],
+             ['lc', isEn ? 'Low cut' : 'โลคัท', fx.lc > 0 ? fx.lc + 'Hz' : (isEn ? 'Off' : 'ปิด')],
+             ['hc', isEn ? 'High cut' : 'ไฮคัท', fx.hc > 0 ? (fx.hc >= 1000 ? (fx.hc / 1000) + 'k' : fx.hc) + 'Hz' : (isEn ? 'Off' : 'ปิด')]
+            ].map(([k, lbl, val]) => `<button type="button" onclick="cycleVoiceFx('${inst.id}','${k}')" class="py-1.5 rounded-xl border font-bold flex flex-col items-center leading-tight ${fx[k] > 0 ? 'bg-sky-950/80 border-sky-500 text-sky-200' : 'bg-[#141a28] border-slate-700 text-slate-400'}"><span>${lbl}</span><span class="mono text-[11px] ${fx[k] > 0 ? 'text-sky-300' : 'text-slate-500'}">${val}</span></button>`).join('')}
+        </div>
+
         <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px]">
           <span class="text-slate-400">${isEn ? 'Choke Group (0 = free, 1+ = mute group):' : 'กลุ่มตีซ้อน (0 = ซ้อนได้, 1+ = เลขเดียวกันตัดกัน):'}</span>
           <div class="flex items-center gap-1">
@@ -2571,6 +2782,19 @@ function resetVoiceName(instId) {
   S.voiceNames[instId] = '';
   renderSamples();
   save();
+}
+
+function cycleVoiceFx(instId, kind) {
+  if (!S.fx) S.fx = defFx();
+  const f = clampFxEntry(S.fx[instId]);
+  const table = kind === 'rv' ? FX_REV : (kind === 'lc' ? FX_LC : FX_HC);
+  const idx = table.indexOf(f[kind]);
+  f[kind] = table[(idx + 1) % table.length];
+  S.fx[instId] = f;
+  applyVoiceFx(instId);
+  renderSamples();
+  save();
+  triggerSound(instId, 2);
 }
 
 function setChokeGroup(instId, val) {
@@ -2628,6 +2852,8 @@ async function resetAllVoicesAndSamples() {
   }
   S.voiceNames = defVoiceNames();
   S.chokeGroups = defChokeGroups();
+  S.fx = defFx();
+  applyAllVoiceFx();
   S.vol = defVols();
   renderSamples();
   save();
@@ -2705,6 +2931,7 @@ function buildBundledPresetObject(includeSamples = true) {
       instIds: INST.map(i => i.id),
       voiceNames: INST.map(i => (S.voiceNames && S.voiceNames[i.id]) || ''),
       chokeGroups: INST.map(i => clampChokeGroup(S.chokeGroups && S.chokeGroups[i.id])),
+      fx: INST.map(i => { const f = clampFxEntry(S.fx && S.fx[i.id]); return [f.rv, f.lc, f.hc]; }),
       volumes: INST.map(i => S.vol[i.id] ?? 0.85),
       pedals: S.pedals.map((m, idx) => normalizePedal(m, idx)),
       slots: S.banks[S.bank].slots.map(s => ({
@@ -2717,6 +2944,7 @@ function buildBundledPresetObject(includeSamples = true) {
         lockedBpm: s.lockedBpm || 125,
         isFill: !!s.isFill,
         fillExtra: !!s.fillExtra,
+        autoDyn: !!s.autoDyn,
         steps: INST.map(i => (s.steps[i.id] || Array(MAX_TICKS).fill(0)).slice(0, MAX_TICKS).map(normVel).join(''))
       })),
       samples: embeddedSamples
@@ -2731,8 +2959,9 @@ function bankCode() {
     instIds: INST.map(i => i.id),
     voiceNames: INST.map(i => (S.voiceNames && S.voiceNames[i.id]) || ''),
     chokeGroups: INST.map(i => clampChokeGroup(S.chokeGroups && S.chokeGroups[i.id])),
+    fx: INST.map(i => { const f = clampFxEntry(S.fx && S.fx[i.id]); return [f.rv, f.lc, f.hc]; }),
     s: S.banks[S.bank].slots.map(s => ({
-      n: s.name, c: s.color, br: s.bars || 1, bt: s.beats === 2 ? 2 : 4, d: s.div || 16, l: s.lockTempo ? 1 : 0, b: s.lockedBpm, f: s.isFill ? 1 : 0, fx: s.fillExtra ? 1 : 0,
+      n: s.name, c: s.color, br: s.bars || 1, bt: s.beats === 2 ? 2 : 4, d: s.div || 16, l: s.lockTempo ? 1 : 0, b: s.lockedBpm, f: s.isFill ? 1 : 0, fx: s.fillExtra ? 1 : 0, ad: s.autoDyn ? 1 : 0,
       v: INST.map(i => (s.steps[i.id] || Array(MAX_TICKS).fill(0)).slice(0, MAX_TICKS).map(normVel).join(''))
     }))
   };
@@ -2787,6 +3016,14 @@ async function importBundledPreset(obj) {
       if (instId) S.chokeGroups[instId] = clampChokeGroup(grp);
     });
   }
+  if (Array.isArray(obj.fx)) {
+    if (!S.fx) S.fx = defFx();
+    obj.fx.forEach((a, idx) => {
+      const instId = srcIds[idx] || (INST[idx] && INST[idx].id);
+      if (instId && Array.isArray(a)) S.fx[instId] = clampFxEntry({ rv: a[0], lc: a[1], hc: a[2] });
+    });
+    applyAllVoiceFx();
+  }
   if (Array.isArray(obj.volumes)) {
     obj.volumes.forEach((vol, idx) => {
       const instId = srcIds[idx] || (INST[idx] && INST[idx].id);
@@ -2822,6 +3059,7 @@ async function importBundledPreset(obj) {
     s.lockedBpm = Math.max(40, Math.min(240, +x.lockedBpm || 125));
     s.isFill = !!x.isFill;
     s.fillExtra = !!x.fillExtra;
+    s.autoDyn = !!x.autoDyn;
     s.steps = steps;
   });
 
@@ -2889,6 +3127,14 @@ function importBank(d) {
       if (instId) S.chokeGroups[instId] = clampChokeGroup(grp);
     });
   }
+  if (Array.isArray(d.fx)) {
+    if (!S.fx) S.fx = defFx();
+    d.fx.forEach((a, idx) => {
+      const instId = srcIds ? srcIds[idx] : (INST[idx] && INST[idx].id);
+      if (instId && Array.isArray(a)) S.fx[instId] = clampFxEntry({ rv: a[0], lc: a[1], hc: a[2] });
+    });
+    applyAllVoiceFx();
+  }
   d.s.slice(0, 4).forEach((x, i) => {
     const s = b.slots[i], steps = emptySteps();
     if (Array.isArray(x.v)) {
@@ -2905,6 +3151,7 @@ function importBank(d) {
     s.lockedBpm = Math.max(40, Math.min(240, +x.b || 125));
     s.isFill = !!x.f;
     s.fillExtra = !!x.fx;
+    s.autoDyn = !!x.ad;
     s.steps = steps;
   });
   const t = +d.t;
