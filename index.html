@@ -2249,18 +2249,11 @@ function highlightEditorColumn(stepIdx) {
   if (!wrap || $('editorModal').classList.contains('hidden')) return;
   const stride = BAR_TICKS / (getSlot(editingSlotIdx).div || 16);
   const target = stepIdx < 0 || editingSlotIdx !== S.active ? -1 : stepIdx - (stepIdx % stride);
-  let first = null;
   wrap.querySelectorAll('[data-step-col]').forEach(b => {
     const on = parseInt(b.getAttribute('data-step-col'), 10) === target;
-    if (on && !first) first = b;
     b.classList.toggle('ring-2', on);
     b.classList.toggle('ring-emerald-400', on);
   });
-  // เลื่อนตามตอนเล่น เมื่อขึ้นจังหวะใหม่
-  if (first && target % 8 === 0) {
-    const r = first.getBoundingClientRect(), w = wrap.getBoundingClientRect();
-    if (r.left < w.left + 120 || r.right > w.right - 40) wrap.scrollLeft += r.left - w.left - 124;
-  }
 }
 
 function cycleStepCell(instId, stepIdx) {
