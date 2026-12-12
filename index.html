@@ -360,6 +360,7 @@
           <div class="ed-seg" role="group" aria-label="จำนวนห้อง"><button type="button" id="bar1Btn" onclick="setSlotBars(1)">1 ห้อง</button><button type="button" id="bar2Btn" onclick="setSlotBars(2)">2 ห้อง</button></div>
           <div class="ed-seg" role="group" aria-label="ชนิดโน้ต"><button type="button" id="div8Btn" onclick="setSlotDiv(8)"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><ellipse cx="5.5" cy="18" rx="3.8" ry="2.9" fill="currentColor" stroke="none"/><path d="M9 18V3"/><path d="M9 3q7 2 6 8"/></svg><span id="div8Lbl"></span></button><button type="button" id="div16Btn" onclick="setSlotDiv(16)"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><ellipse cx="5.5" cy="18" rx="3.8" ry="2.9" fill="currentColor" stroke="none"/><path d="M9 18V3"/><path d="M9 3q7 2 6 8"/><path d="M9 7q7 2 6 8"/></svg><span id="div16Lbl"></span></button><button type="button" id="div32Btn" onclick="setSlotDiv(32)"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><ellipse cx="5.5" cy="18" rx="3.8" ry="2.9" fill="currentColor" stroke="none"/><path d="M9 18V3"/><path d="M9 3q7 2 6 8"/><path d="M9 7q7 2 6 8"/><path d="M9 11q7 2 6 8"/></svg><span id="div32Lbl"></span></button></div>
           <button type="button" id="fillFlagBtn" onclick="toggleSlotFill()" class="px-2.5 py-1.5 rounded-xl bg-[#181f2e] border border-slate-700 font-bold text-slate-300">⚡ Fill: ปิด</button>
+          <button type="button" id="fillExtraBtn" onclick="toggleSlotFillExtra()" class="hidden px-2.5 py-1.5 rounded-xl bg-[#181f2e] border border-slate-700 font-bold text-slate-300">+1 จังหวะ: ปิด</button>
           <button type="button" id="lockTempoBtn" onclick="toggleSlotLockTempo()" class="px-2.5 py-1.5 rounded-xl bg-[#181f2e] border border-slate-700 font-bold text-slate-300">🔓 ไม่ล็อค</button>
           <div id="lockedBpmWrap" class="hidden items-center gap-1 bg-amber-950/50 border border-amber-500/40 rounded-xl px-2 py-1">
             <span class="text-[11px] text-amber-300">BPM:</span>
@@ -695,7 +696,9 @@ function defVols() {
 
 // ความละเอียดภายใน = เขบ็ต 3 ชั้น (32 ช่องต่อห้อง) สูงสุด 2 ห้อง
 const BAR_TICKS = 32;
-const MAX_TICKS = 64;
+const EXTRA_START = 64; // ช่องของ "จังหวะที่เพิ่ม" ของ Fill เก็บแยกไว้ ไม่ทับห้อง 1-2
+const EXTRA_TICKS = 8;  // 1 จังหวะ = 8 ช่อง (เขบ็ต 3 ชั้น)
+const MAX_TICKS = EXTRA_START + EXTRA_TICKS;
 
 // แปลงแถวโน้ตเป็น 64 ช่อง (ข้อมูลเก่า = เขบ็ต 2 ชั้น 8 หรือ 16 สเต็ป)
 function toTicks(src, isNew, oldCount) {
@@ -731,6 +734,7 @@ function makeDefaultSlot(idx) {
     lockTempo: idx === 2,
     lockedBpm: idx === 2 ? 82 : 125,
     isFill: idx === 3,
+    fillExtra: false,
     steps: emptySteps()
   };
 }
@@ -850,6 +854,7 @@ function loadState() {
         dst.lockTempo = !!srcSlot.lockTempo;
         dst.lockedBpm = Math.max(40, Math.min(240, Number(srcSlot.lockedBpm) || 125));
         dst.isFill = !!srcSlot.isFill;
+        dst.fillExtra = !!srcSlot.fillExtra;
         if (srcSlot.steps && typeof srcSlot.steps === 'object') {
           INST.forEach(inst => {
             const arr = srcSlot.steps[inst.id];
@@ -1585,6 +1590,16 @@ let lastUiSlot = -1;
 let lastUiPlaying = false;
 let queuedVisualEvents = [];
 
+// Fill แบบ "เพิ่ม 1 จังหวะ": เล่นครบ (ห้อง + 1 จังหวะ) แล้วแพดถัดไปเริ่มที่จังหวะ 2
+function slotExtra(slot) {
+  return slot && slot.isFill && slot.fillExtra ? EXTRA_TICKS : 0;
+}
+
+function playTick(slot, pos) {
+  const base = slotSteps(slot);
+  return pos < base ? pos : EXTRA_START + (pos - base);
+}
+
 function slotSteps(slot) {
   return (slot && slot.bars === 2 ? 2 : 1) * BAR_TICKS;
 }
@@ -1593,7 +1608,7 @@ function slotHasNotes(slot) {
   if (!slot || !slot.steps) return false;
   return INST.some(inst => {
     const arr = slot.steps[inst.id];
-    return Array.isArray(arr) && arr.slice(0, slotSteps(slot)).some(v => normVel(v) > 0);
+    return Array.isArray(arr) && (arr.slice(0, slotSteps(slot)).some(v => normVel(v) > 0) || (slotExtra(slot) > 0 && arr.slice(EXTRA_START, MAX_TICKS).some(v => normVel(v) > 0)));
   });
 }
 
@@ -1733,10 +1748,10 @@ function scheduleVisualEvent(ev) {
   }
 }
 
-function scheduleAudioStep(stepToPlay, when) {
+function scheduleAudioStep(pos, when) {
   const activeIdx = S.active;
   const slot = getSlot(activeIdx);
-  const totalSteps = slotSteps(slot);
+  const stepToPlay = playTick(slot, pos);
 
   for (let i = 0; i < INST.length; i++) {
     const inst = INST[i];
@@ -1750,9 +1765,9 @@ function scheduleAudioStep(stepToPlay, when) {
   scheduleVisualEvent({
     audioTime: when,
     step: stepToPlay,
-    beat: Math.floor((stepToPlay % BAR_TICKS) / 8),
+    beat: Math.floor((pos % BAR_TICKS) / 8),
     slotIdx: activeIdx,
-    isDownbeat: stepToPlay % 8 === 0
+    isDownbeat: pos % 8 === 0
   });
 }
 
@@ -1773,8 +1788,9 @@ function runScheduler() {
     }
 
     const slot = getSlot(S.active);
-    const totalSteps = slotSteps(slot);
+    const totalSteps = slotSteps(slot) + slotExtra(slot);
     const stepToPlay = curStep % totalSteps;
+    const resumeStep = slotExtra(slot) ? 8 : 0; // หลัง Fill +1 จังหวะ แพดถัดไปเริ่มที่จังหวะ 2
 
     scheduleAudioStep(stepToPlay, nextNoteTime);
     nextNoteTime += tickSec;
@@ -1792,6 +1808,7 @@ function runScheduler() {
       if (S.queued !== null && S.queued !== S.active) {
         const target = S.queued;
         S.queued = null;
+        curStep = resumeStep;
         prevActiveSlot = S.active;
         S.active = target;
         applySlotTempoOnEnter(target, false);
@@ -1803,6 +1820,7 @@ function runScheduler() {
         }, Math.max(0, (nextNoteTime - ctx.currentTime) * 1000));
       } else if (slot.isFill && prevActiveSlot !== S.active) {
         const backIdx = prevActiveSlot;
+        curStep = resumeStep;
         S.active = backIdx;
         applySlotTempoOnEnter(backIdx, false);
         setTimeout(() => {
@@ -2072,7 +2090,7 @@ function renderPads() {
               : `<span class="px-2.5 py-1 rounded-full bg-[#151a26]/90 border border-slate-700/60 text-slate-400 text-xs font-semibold flex items-center gap-1"><span>🔓</span><span>${lockOffTxt}</span></span>`
             }
           </div>
-          ${slot.isFill ? `<div class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#261738] border border-purple-500/40 text-[11px] font-bold text-purple-200"><span>⚡</span><span>Fill</span></div>` : ''}
+          ${slot.isFill ? `<div class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#261738] border border-purple-500/40 text-[11px] font-bold text-purple-200"><span>⚡</span><span>Fill${slot.fillExtra ? ' +1' : ''}</span></div>` : ''}
         </div>
 
         <div class="my-2 text-center">
@@ -2149,6 +2167,16 @@ function renderEditor() {
       ? 'px-2.5 py-1.5 rounded-xl bg-purple-950/90 border border-purple-500 font-bold text-purple-200'
       : 'px-2.5 py-1.5 rounded-xl bg-[#181f2e] border border-slate-700 font-bold text-slate-300';
   }
+  if ($('fillExtraBtn')) {
+    const on = !!slot.fillExtra;
+    $('fillExtraBtn').textContent = (isEn ? '+1 beat: ' : '+1 จังหวะ: ') + (on ? (isEn ? 'ON' : 'เปิด') : (isEn ? 'OFF' : 'ปิด'));
+    $('fillExtraBtn').title = isEn
+      ? 'Fill plays the bar(s) plus one extra beat, then the next pad starts on beat 2'
+      : 'Fill เล่นครบห้อง + อีก 1 จังหวะ แล้วแพดถัดไปเริ่มที่จังหวะ 2';
+    $('fillExtraBtn').className = (slot.isFill ? '' : 'hidden ') + (on
+      ? 'px-2.5 py-1.5 rounded-xl bg-purple-950/90 border border-purple-500 font-bold text-purple-200'
+      : 'px-2.5 py-1.5 rounded-xl bg-[#181f2e] border border-slate-700 font-bold text-slate-300');
+  }
   if ($('lockTempoBtn')) {
     $('lockTempoBtn').textContent = slot.lockTempo
       ? (isEn ? '🔒 Locked' : '🔒 ล็อค BPM')
@@ -2186,12 +2214,19 @@ function renderEditor() {
   const wrap = $('seqGridWrap');
   if (!wrap) return;
 
+  const cols = [];
+  for (let t = 0; t < totalSteps; t += stride) cols.push({ t, pos: t });
+  if (slotExtra(slot)) for (let k = 0; k < EXTRA_TICKS; k += stride) cols.push({ t: EXTRA_START + k, pos: totalSteps + k });
+
   let ruler = '';
-  for (let s = 0; s < totalSteps; s += stride) {
+  for (const { t, pos: s } of cols) {
     const sep = s > 0 && s % BAR_TICKS === 0 ? 'ed-bar2' : (s > 0 && s % 8 === 0 ? 'ml-1.5' : '');
-    const beat = (s % BAR_TICKS) / 8 + 1;
+    const isExtra = t >= EXTRA_START;
+    const beat = isExtra ? s / 8 + 1 : (s % BAR_TICKS) / 8 + 1;
     const txt = s % 8 === 0 ? beat : (s % 4 === 0 ? '&amp;' : '·');
-    const barTag = s % BAR_TICKS === 0 ? `<span class="absolute left-0 top-0 whitespace-nowrap text-cyan-300">${isEn ? 'Bar' : 'ห้อง'} ${s / BAR_TICKS + 1}</span>` : '';
+    const barTag = isExtra
+      ? (t === EXTRA_START ? `<span class="absolute left-0 top-0 whitespace-nowrap text-purple-300">+1 ${isEn ? 'beat' : 'จังหวะ'}</span>` : '')
+      : (s % BAR_TICKS === 0 ? `<span class="absolute left-0 top-0 whitespace-nowrap text-cyan-300">${isEn ? 'Bar' : 'ห้อง'} ${s / BAR_TICKS + 1}</span>` : '');
     ruler += `<span class="relative w-7 sm:w-8 h-8 shrink-0 flex items-end justify-center text-[11px] font-bold text-slate-400 ${sep}">${barTag}${txt}</span>`;
   }
   const rulerRow = `<div class="flex gap-1.5 min-w-max sticky top-0 z-10 bg-[#131824] pb-1"><div class="ed-lbl shrink-0"><div class="w-24 sm:w-28"></div></div><div class="flex gap-1">${ruler}</div></div>`;
@@ -2203,11 +2238,11 @@ function renderEditor() {
     const grp = clampChokeGroup(S.chokeGroups && S.chokeGroups[inst.id]);
 
     let cells = '';
-    for (let s = 0; s < totalSteps; s += stride) {
+    for (const { t: s, pos } of cols) {
       const v = normVel(row[s]);
-      const beatSep = s > 0 && s % BAR_TICKS === 0 ? 'ed-bar2' : (s > 0 && s % 8 === 0 ? 'ml-1.5' : '');
+      const beatSep = pos > 0 && pos % BAR_TICKS === 0 ? 'ed-bar2' : (pos > 0 && pos % 8 === 0 ? 'ml-1.5' : '');
       const finer = row.slice(s + 1, s + stride).some(x => normVel(x) > 0) ? 'finer' : '';
-      let cellBg = (Math.floor(s / 8) % 2 === 0) ? 'bg-[#1c2334] border-slate-700/80' : 'bg-[#111622] border-slate-800';
+      let cellBg = s >= EXTRA_START ? 'bg-[#241833] border-purple-700/60' : (Math.floor(pos / 8) % 2 === 0) ? 'bg-[#1c2334] border-slate-700/80' : 'bg-[#111622] border-slate-800';
       let dot = '';
       if (v === 1) {
         cellBg = 'bg-cyan-950 border-cyan-500/70';
@@ -2280,7 +2315,7 @@ function setSlotBars(n) {
   const slot = getSlot(editingSlotIdx);
   if (!slot) return;
   // เพิ่มเป็น 2 ห้อง: ถ้าห้อง 2 ว่าง ให้คัดลอกห้อง 1 มาให้
-  const bar2Empty = INST.every(i => slot.steps[i.id].slice(BAR_TICKS).every(v => !normVel(v)));
+  const bar2Empty = INST.every(i => slot.steps[i.id].slice(BAR_TICKS, EXTRA_START).every(v => !normVel(v)));
   if (n === 2 && slot.bars !== 2 && bar2Empty) {
     INST.forEach(i => {
       const first = slot.steps[i.id].slice(0, BAR_TICKS);
@@ -2305,6 +2340,15 @@ function toggleSlotFill() {
   const slot = getSlot(editingSlotIdx);
   if (!slot) return;
   slot.isFill = !slot.isFill;
+  renderEditor();
+  renderPads();
+  save();
+}
+
+function toggleSlotFillExtra() {
+  const slot = getSlot(editingSlotIdx);
+  if (!slot || !slot.isFill) return;
+  slot.fillExtra = !slot.fillExtra;
   renderEditor();
   renderPads();
   save();
@@ -2645,6 +2689,7 @@ function buildBundledPresetObject(includeSamples = true) {
         lockTempo: !!s.lockTempo,
         lockedBpm: s.lockedBpm || 125,
         isFill: !!s.isFill,
+        fillExtra: !!s.fillExtra,
         steps: INST.map(i => (s.steps[i.id] || Array(MAX_TICKS).fill(0)).slice(0, MAX_TICKS).map(normVel).join(''))
       })),
       samples: embeddedSamples
@@ -2660,7 +2705,7 @@ function bankCode() {
     voiceNames: INST.map(i => (S.voiceNames && S.voiceNames[i.id]) || ''),
     chokeGroups: INST.map(i => clampChokeGroup(S.chokeGroups && S.chokeGroups[i.id])),
     s: S.banks[S.bank].slots.map(s => ({
-      n: s.name, c: s.color, br: s.bars || 1, d: s.div || 16, l: s.lockTempo ? 1 : 0, b: s.lockedBpm, f: s.isFill ? 1 : 0,
+      n: s.name, c: s.color, br: s.bars || 1, d: s.div || 16, l: s.lockTempo ? 1 : 0, b: s.lockedBpm, f: s.isFill ? 1 : 0, fx: s.fillExtra ? 1 : 0,
       v: INST.map(i => (s.steps[i.id] || Array(MAX_TICKS).fill(0)).slice(0, MAX_TICKS).map(normVel).join(''))
     }))
   };
@@ -2749,6 +2794,7 @@ async function importBundledPreset(obj) {
     s.lockTempo = !!x.lockTempo;
     s.lockedBpm = Math.max(40, Math.min(240, +x.lockedBpm || 125));
     s.isFill = !!x.isFill;
+    s.fillExtra = !!x.fillExtra;
     s.steps = steps;
   });
 
@@ -2831,6 +2877,7 @@ function importBank(d) {
     s.lockTempo = !!x.l;
     s.lockedBpm = Math.max(40, Math.min(240, +x.b || 125));
     s.isFill = !!x.f;
+    s.fillExtra = !!x.fx;
     s.steps = steps;
   });
   const t = +d.t;
