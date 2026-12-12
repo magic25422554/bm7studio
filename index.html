@@ -357,6 +357,7 @@
 
       <div class="px-4 py-2.5 bg-[#0e121c] border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
         <div class="flex items-center gap-1.5 flex-wrap">
+          <div class="ed-seg" role="group" aria-label="อัตราจังหวะ"><button type="button" id="beat2Btn" onclick="setSlotBeats(2)">2/4</button><button type="button" id="beat4Btn" onclick="setSlotBeats(4)">4/4</button></div>
           <div class="ed-seg" role="group" aria-label="จำนวนห้อง"><button type="button" id="bar1Btn" onclick="setSlotBars(1)">1 ห้อง</button><button type="button" id="bar2Btn" onclick="setSlotBars(2)">2 ห้อง</button></div>
           <div class="ed-seg" role="group" aria-label="ชนิดโน้ต"><button type="button" id="div8Btn" onclick="setSlotDiv(8)"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><ellipse cx="5.5" cy="18" rx="3.8" ry="2.9" fill="currentColor" stroke="none"/><path d="M9 18V3"/><path d="M9 3q7 2 6 8"/></svg><span id="div8Lbl"></span></button><button type="button" id="div16Btn" onclick="setSlotDiv(16)"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><ellipse cx="5.5" cy="18" rx="3.8" ry="2.9" fill="currentColor" stroke="none"/><path d="M9 18V3"/><path d="M9 3q7 2 6 8"/><path d="M9 7q7 2 6 8"/></svg><span id="div16Lbl"></span></button><button type="button" id="div32Btn" onclick="setSlotDiv(32)"><svg width="18" height="22" viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><ellipse cx="5.5" cy="18" rx="3.8" ry="2.9" fill="currentColor" stroke="none"/><path d="M9 18V3"/><path d="M9 3q7 2 6 8"/><path d="M9 7q7 2 6 8"/><path d="M9 11q7 2 6 8"/></svg><span id="div32Lbl"></span></button></div>
           <button type="button" id="fillFlagBtn" onclick="toggleSlotFill()" class="px-2.5 py-1.5 rounded-xl bg-[#181f2e] border border-slate-700 font-bold text-slate-300">⚡ Fill: ปิด</button>
@@ -712,7 +713,8 @@ function toTicks(src, isNew, oldCount) {
   return out;
 }
 
-function applyMeter(slot, bars, div) {
+function applyMeter(slot, bars, div, beats) {
+  slot.beats = (beats === undefined ? slot.beats : +beats) === 2 ? 2 : 4;
   slot.bars = +bars === 2 ? 2 : 1;
   slot.div = [8, 16, 32].includes(+div) ? +div : 16;
 }
@@ -731,6 +733,7 @@ function makeDefaultSlot(idx) {
     color: colors[idx % colors.length],
     bars: 1,
     div: 16,
+    beats: 4,
     lockTempo: idx === 2,
     lockedBpm: idx === 2 ? 82 : 125,
     isFill: idx === 3,
@@ -850,7 +853,7 @@ function loadState() {
         const dst = S.banks[b].slots[s];
         dst.name = String(srcSlot.name || dst.name).slice(0, 40);
         if (THEMES.some(t => t.id === srcSlot.color)) dst.color = srcSlot.color;
-        applyMeter(dst, srcSlot.bars, srcSlot.div);
+        applyMeter(dst, srcSlot.bars, srcSlot.div, srcSlot.beats || 4);
         dst.lockTempo = !!srcSlot.lockTempo;
         dst.lockedBpm = Math.max(40, Math.min(240, Number(srcSlot.lockedBpm) || 125));
         dst.isFill = !!srcSlot.isFill;
@@ -1597,18 +1600,25 @@ function slotExtra(slot) {
 
 function playTick(slot, pos) {
   const base = slotSteps(slot);
-  return pos < base ? pos : EXTRA_START + (pos - base);
+  if (pos >= base) return EXTRA_START + (pos - base);
+  const len = barLen(slot);
+  return Math.floor(pos / len) * BAR_TICKS + (pos % len);
+}
+
+// ความยาวต่อห้อง: 4/4 = 32 ช่อง, 2/4 = 16 ช่อง (ตำแหน่งเก็บข้อมูลของห้อง 2 อยู่ที่ 32 เสมอ)
+function barLen(slot) {
+  return (slot && slot.beats === 2 ? 2 : 4) * 8;
 }
 
 function slotSteps(slot) {
-  return (slot && slot.bars === 2 ? 2 : 1) * BAR_TICKS;
+  return (slot && slot.bars === 2 ? 2 : 1) * barLen(slot);
 }
 
 function slotHasNotes(slot) {
   if (!slot || !slot.steps) return false;
   return INST.some(inst => {
     const arr = slot.steps[inst.id];
-    return Array.isArray(arr) && (arr.slice(0, slotSteps(slot)).some(v => normVel(v) > 0) || (slotExtra(slot) > 0 && arr.slice(EXTRA_START, MAX_TICKS).some(v => normVel(v) > 0)));
+    return Array.isArray(arr) && (Array.from({ length: slotSteps(slot) }, (_, p) => arr[playTick(slot, p)]).some(v => normVel(v) > 0) || (slotExtra(slot) > 0 && arr.slice(EXTRA_START, MAX_TICKS).some(v => normVel(v) > 0)));
   });
 }
 
@@ -1765,7 +1775,7 @@ function scheduleAudioStep(pos, when) {
   scheduleVisualEvent({
     audioTime: when,
     step: stepToPlay,
-    beat: Math.floor((pos % BAR_TICKS) / 8),
+    beat: Math.floor((pos % barLen(slot)) / 8),
     slotIdx: activeIdx,
     isDownbeat: pos % 8 === 0
   });
@@ -2054,7 +2064,8 @@ function renderPads() {
     const editTxt = isEn ? 'Edit' : 'แก้ไข';
 
     const dotsHtml = Array.from({ length: stepsCount / 2 }, (_, d) => {
-      const activeDot = INST.some(inst => slot.steps[inst.id] && (normVel(slot.steps[inst.id][d * 2]) || normVel(slot.steps[inst.id][d * 2 + 1])));
+      const t0 = playTick(slot, d * 2);
+      const activeDot = INST.some(inst => slot.steps[inst.id] && (normVel(slot.steps[inst.id][t0]) || normVel(slot.steps[inst.id][t0 + 1])));
       return `<span class="w-2 h-2 rounded-full ${activeDot ? 'bg-slate-200' : 'bg-[#2a3244]'}"></span>`;
     }).join('');
 
@@ -2083,7 +2094,7 @@ function renderPads() {
           <div class="flex items-center justify-between gap-1.5">
             <div class="flex items-center gap-1.5">
               <span class="px-2.5 py-1 rounded-full text-xs font-extrabold ${th.badgeBg}">${esc(slotTag)}</span>
-              <span class="px-2.5 py-1 rounded-full bg-[#1a202e]/90 border border-slate-700/70 mono text-xs font-bold text-slate-200">${slot.bars === 2 ? 2 : 1} ${isEn ? 'bar' : 'ห้อง'}</span>
+              <span class="px-2.5 py-1 rounded-full bg-[#1a202e]/90 border border-slate-700/70 mono text-xs font-bold text-slate-200">${slot.bars === 2 ? 2 : 1} ${isEn ? 'bar' : 'ห้อง'}${slot.beats === 2 ? ' · 2/4' : ''}</span>
             </div>
             ${slot.lockTempo
               ? `<span class="px-2.5 py-1 rounded-full bg-[#2e230d] border border-amber-500/50 text-amber-300 mono text-xs font-extrabold flex items-center gap-1"><span>🔒</span><span>${slot.lockedBpm}</span></span>`
@@ -2144,7 +2155,12 @@ function renderEditor() {
     $('editorSlotTag').textContent = isEn ? ('Pad ' + (editingSlotIdx + 1)) : ('ช่อง ' + (editingSlotIdx + 1));
   }
   if ($('editSlotName')) $('editSlotName').value = slot.name;
-  const bars = totalSteps / BAR_TICKS;
+  const bars = slot.bars === 2 ? 2 : 1;
+  const blen = barLen(slot);
+  [2, 4].forEach(n => {
+    $('beat' + n + 'Btn').className = (slot.beats === 2 ? 2 : 4) === n ? 'on' : '';
+    $('beat' + n + 'Btn').setAttribute('aria-pressed', (slot.beats === 2 ? 2 : 4) === n);
+  });
   const div = slot.div || 16;
   const stride = BAR_TICKS / div;
   [1, 2].forEach(n => {
@@ -2215,18 +2231,18 @@ function renderEditor() {
   if (!wrap) return;
 
   const cols = [];
-  for (let t = 0; t < totalSteps; t += stride) cols.push({ t, pos: t });
+  for (let b = 0; b < bars; b++) for (let t = 0; t < blen; t += stride) cols.push({ t: b * BAR_TICKS + t, pos: b * blen + t });
   if (slotExtra(slot)) for (let k = 0; k < EXTRA_TICKS; k += stride) cols.push({ t: EXTRA_START + k, pos: totalSteps + k });
 
   let ruler = '';
   for (const { t, pos: s } of cols) {
-    const sep = s > 0 && s % BAR_TICKS === 0 ? 'ed-bar2' : (s > 0 && s % 8 === 0 ? 'ml-1.5' : '');
+    const sep = s > 0 && s % blen === 0 ? 'ed-bar2' : (s > 0 && s % 8 === 0 ? 'ml-1.5' : '');
     const isExtra = t >= EXTRA_START;
-    const beat = isExtra ? s / 8 + 1 : (s % BAR_TICKS) / 8 + 1;
+    const beat = isExtra ? s / 8 + 1 : (s % blen) / 8 + 1;
     const txt = s % 8 === 0 ? beat : (s % 4 === 0 ? '&amp;' : '·');
     const barTag = isExtra
       ? (t === EXTRA_START ? `<span class="absolute left-0 top-0 whitespace-nowrap text-purple-300">+1 ${isEn ? 'beat' : 'จังหวะ'}</span>` : '')
-      : (s % BAR_TICKS === 0 ? `<span class="absolute left-0 top-0 whitespace-nowrap text-cyan-300">${isEn ? 'Bar' : 'ห้อง'} ${s / BAR_TICKS + 1}</span>` : '');
+      : (s % blen === 0 ? `<span class="absolute left-0 top-0 whitespace-nowrap text-cyan-300">${isEn ? 'Bar' : 'ห้อง'} ${s / blen + 1}</span>` : '');
     ruler += `<span class="relative w-7 sm:w-8 h-8 shrink-0 flex items-end justify-center text-[11px] font-bold text-slate-400 ${sep}">${barTag}${txt}</span>`;
   }
   const rulerRow = `<div class="flex gap-1.5 min-w-max sticky top-0 z-10 bg-[#131824] pb-1"><div class="ed-lbl shrink-0"><div class="w-24 sm:w-28"></div></div><div class="flex gap-1">${ruler}</div></div>`;
@@ -2240,7 +2256,7 @@ function renderEditor() {
     let cells = '';
     for (const { t: s, pos } of cols) {
       const v = normVel(row[s]);
-      const beatSep = pos > 0 && pos % BAR_TICKS === 0 ? 'ed-bar2' : (pos > 0 && pos % 8 === 0 ? 'ml-1.5' : '');
+      const beatSep = pos > 0 && pos % blen === 0 ? 'ed-bar2' : (pos > 0 && pos % 8 === 0 ? 'ml-1.5' : '');
       const finer = row.slice(s + 1, s + stride).some(x => normVel(x) > 0) ? 'finer' : '';
       let cellBg = s >= EXTRA_START ? 'bg-[#241833] border-purple-700/60' : (Math.floor(pos / 8) % 2 === 0) ? 'bg-[#1c2334] border-slate-700/80' : 'bg-[#111622] border-slate-800';
       let dot = '';
@@ -2322,7 +2338,16 @@ function setSlotBars(n) {
       slot.steps[i.id] = first.concat(first);
     });
   }
-  applyMeter(slot, n, slot.div);
+  applyMeter(slot, n, slot.div, slot.beats);
+  renderEditor();
+  renderPads();
+  save();
+}
+
+function setSlotBeats(n) {
+  const slot = getSlot(editingSlotIdx);
+  if (!slot) return;
+  applyMeter(slot, slot.bars, slot.div, n);
   renderEditor();
   renderPads();
   save();
@@ -2331,7 +2356,7 @@ function setSlotBars(n) {
 function setSlotDiv(d) {
   const slot = getSlot(editingSlotIdx);
   if (!slot) return;
-  applyMeter(slot, slot.bars, d);
+  applyMeter(slot, slot.bars, d, slot.beats);
   renderEditor();
   save();
 }
@@ -2409,6 +2434,7 @@ function copyCurrentRhythm() {
     steps,
     bars: slot.bars,
     div: slot.div,
+    beats: slot.beats,
     name: slot.name,
     from: 'B' + (S.bank + 1) + '·' + (editingSlotIdx + 1)
   };
@@ -2428,7 +2454,7 @@ function pasteRhythm() {
   const steps = {};
   INST.forEach(inst => { steps[inst.id] = rhythmClipboard.steps[inst.id].slice(); });
   slot.steps = steps;
-  applyMeter(slot, rhythmClipboard.bars, rhythmClipboard.div);
+  applyMeter(slot, rhythmClipboard.bars, rhythmClipboard.div, rhythmClipboard.beats || 4);
   renderEditor();
   renderPads();
   save();
@@ -2685,6 +2711,7 @@ function buildBundledPresetObject(includeSamples = true) {
         name: s.name,
         color: s.color,
         bars: s.bars || 1,
+        beats: s.beats === 2 ? 2 : 4,
         div: s.div || 16,
         lockTempo: !!s.lockTempo,
         lockedBpm: s.lockedBpm || 125,
@@ -2705,7 +2732,7 @@ function bankCode() {
     voiceNames: INST.map(i => (S.voiceNames && S.voiceNames[i.id]) || ''),
     chokeGroups: INST.map(i => clampChokeGroup(S.chokeGroups && S.chokeGroups[i.id])),
     s: S.banks[S.bank].slots.map(s => ({
-      n: s.name, c: s.color, br: s.bars || 1, d: s.div || 16, l: s.lockTempo ? 1 : 0, b: s.lockedBpm, f: s.isFill ? 1 : 0, fx: s.fillExtra ? 1 : 0,
+      n: s.name, c: s.color, br: s.bars || 1, bt: s.beats === 2 ? 2 : 4, d: s.div || 16, l: s.lockTempo ? 1 : 0, b: s.lockedBpm, f: s.isFill ? 1 : 0, fx: s.fillExtra ? 1 : 0,
       v: INST.map(i => (s.steps[i.id] || Array(MAX_TICKS).fill(0)).slice(0, MAX_TICKS).map(normVel).join(''))
     }))
   };
@@ -2790,7 +2817,7 @@ async function importBundledPreset(obj) {
     }
     s.name = String(x.name || '').slice(0, 40) || ('จังหวะ ' + (i + 1));
     if (THEMES.some(t => t.id === x.color)) s.color = x.color;
-    applyMeter(s, x.bars, x.div);
+    applyMeter(s, x.bars, x.div, x.beats || 4);
     s.lockTempo = !!x.lockTempo;
     s.lockedBpm = Math.max(40, Math.min(240, +x.lockedBpm || 125));
     s.isFill = !!x.isFill;
@@ -2873,7 +2900,7 @@ function importBank(d) {
     }
     s.name = String(x.n || '').slice(0, 40) || ('จังหวะ ' + (i + 1));
     if (THEMES.some(t => t.id === x.c)) s.color = x.c;
-    applyMeter(s, x.br, x.d);
+    applyMeter(s, x.br, x.d, x.bt || 4);
     s.lockTempo = !!x.l;
     s.lockedBpm = Math.max(40, Math.min(240, +x.b || 125));
     s.isFill = !!x.f;
