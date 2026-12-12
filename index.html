@@ -1002,9 +1002,10 @@ let reverbIn = null;
 let fxReady = false;
 const voiceBus = {};
 
+// รีเวิร์บสร้างและต่อเฉพาะตอนมีกลองชิ้นใดเปิดใช้ (ไม่เปิด = ไม่กินสเปคเลย)
 function initFxGraph() {
   if (!ctx || !masterGain || reverbIn) return;
-  const len = Math.floor(ctx.sampleRate * 1.9);
+  const len = Math.floor(ctx.sampleRate * 1.3);
   const ir = ctx.createBuffer(2, len, ctx.sampleRate);
   const fadeIn = Math.floor(ctx.sampleRate * 0.012);
   for (let c = 0; c < 2; c++) {
@@ -1023,10 +1024,9 @@ function initFxGraph() {
   reverbIn = conv;
 }
 
-// เส้นทางเสียงของกลองแต่ละชิ้น: input → โลคัท → ไฮคัท → master (+ ส่งเข้ารีเวิร์บ)
+// เส้นทางเสียงของกลองแต่ละชิ้น: ปิด FX ทั้งหมด = ต่อตรงเข้า master (ไม่มีตัวกรองเพิ่ม)
 function getVoiceBus(instId) {
   if (voiceBus[instId]) return voiceBus[instId];
-  initFxGraph();
   const input = ctx.createGain();
   const hp = ctx.createBiquadFilter();
   hp.type = 'highpass';
@@ -1036,20 +1036,35 @@ function getVoiceBus(instId) {
   lp.Q.value = 0.707;
   const send = ctx.createGain();
   send.gain.value = 0;
-  input.connect(hp);
-  hp.connect(lp);
-  lp.connect(masterGain);
-  lp.connect(send);
-  send.connect(reverbIn);
-  voiceBus[instId] = { input, hp, lp, send };
+  voiceBus[instId] = { input, hp, lp, send, mode: null };
   applyVoiceFx(instId);
   return voiceBus[instId];
+}
+
+function wireVoiceBus(b, f) {
+  const mode = f.rv > 0 ? 'rv' : ((f.lc > 0 || f.hc > 0) ? 'flt' : 'dry');
+  if (b.mode === mode) return;
+  try { b.input.disconnect(); b.hp.disconnect(); b.lp.disconnect(); b.send.disconnect(); } catch (e) {}
+  b.mode = mode;
+  if (mode === 'dry') {
+    b.input.connect(masterGain);
+    return;
+  }
+  b.input.connect(b.hp);
+  b.hp.connect(b.lp);
+  b.lp.connect(masterGain);
+  if (mode === 'rv') {
+    initFxGraph();
+    b.lp.connect(b.send);
+    b.send.connect(reverbIn);
+  }
 }
 
 function applyVoiceFx(instId) {
   const b = voiceBus[instId];
   if (!b || !ctx) return;
   const f = clampFxEntry(S.fx && S.fx[instId]);
+  wireVoiceBus(b, f);
   const t = ctx.currentTime;
   b.hp.frequency.setTargetAtTime(f.lc > 0 ? f.lc : 10, t, 0.01);
   b.lp.frequency.setTargetAtTime(f.hc > 0 ? f.hc : Math.min(22000, ctx.sampleRate / 2 - 100), t, 0.01);
@@ -1664,8 +1679,8 @@ async function resetFooterSampler() {
 }
 
 /* ---------- Lookahead Sequencer Engine, Tempo Lock & Targeted Blink ---------- */
-const LOOKAHEAD_MS = 22;
-const SCHEDULE_AHEAD_SEC = 0.09;
+const LOOKAHEAD_MS = 30;
+const SCHEDULE_AHEAD_SEC = 0.15;
 
 let playing = false;
 let curStep = 0;
@@ -1800,13 +1815,17 @@ function pulseSlotBeat(slotIdx) {
   const card = $('slotCard_' + slotIdx);
   if (!card) return;
   card.classList.remove('slot-beat-pulse');
-  void card.offsetWidth;
-  card.classList.add('slot-beat-pulse');
+  requestAnimationFrame(() => { // ไม่ใช้ offsetWidth บังคับคำนวณเลย์เอาต์ใหม่ทุกจังหวะ
+    const c = $('slotCard_' + slotIdx);
+    if (c && playing) c.classList.add('slot-beat-pulse');
+  });
   setTimeout(() => {
     const el = $('slotCard_' + slotIdx);
     if (el) el.classList.remove('slot-beat-pulse');
   }, 85);
 }
+
+let lastPlayTxt = '';
 
 function flushVisualFrame() {
   uiRafId = null;
@@ -1832,8 +1851,13 @@ function flushVisualFrame() {
       break;
     }
     updateBeatDots(ev.beat);
-    const pt = $('playTxt');
-    if (pt) pt.textContent = ev.count ? String(ev.count) : 'STOP';
+    const ptxt = ev.count ? String(ev.count) : 'STOP';
+    if (ptxt !== lastPlayTxt) {
+      lastPlayTxt = ptxt;
+      const pt = $('playTxt');
+      if (pt) pt.textContent = ptxt;
+    }
+    if (ev.dyn) paintDyn(ev);
     if (ev.step !== lastUiStep) {
       lastUiStep = ev.step;
       highlightEditorColumn(ev.step);
@@ -1857,12 +1881,13 @@ function scheduleVisualEvent(ev) {
 
 /* ---------- Auto Dynamics: ไดนามิกแบบมือกลองอาชีพ ----------
    หลักการ: ฐานคือระดับเบา/กลาง/ดังที่เขียนไว้ (ลำดับไม่เคยสลับกัน)
+   0) ระดับที่เขียนไว้ (เบา/กลาง/ดัง) เป็นฐาน แล้วปรับขึ้นลงตามหลักด้านล่าง
    1) น้ำหนักตามตำแหน่งจังหวะ: ตัวตกหนัก ตัวยก(&)เบากว่า ตัว e/a เบาสุด
    2) แต่ละชิ้นมีบทบาท: ไฮแฮท/ไรด์/เชคเกอร์ = คีย์เวลา, สแนร์เน้นจังหวะ 2-4 (backbeat),
       เสียงผี (ghost) เบาและแปรผันมากกว่า, กระเดื่องหนักที่จังหวะ 1 และเบาลงเมื่อซิงโคเปต
    3) ตีรัวชิ้นเดิมติดกัน ตัวหลังเบาลง (มืออ่อนกว่า/แรงเด้ง)
    4) Fill ไล่ขึ้นเป็น crescendo, 2 ห้องยกน้ำหนักช่วงท้ายก่อนวนกลับ
-   5) สุ่มเล็กน้อยแบบกระจุกรอบค่ากลาง + ความรู้สึกที่ลอยช้า ๆ ทีละห้อง ไม่สุ่มมั่ว */
+   5) สุ่มแบบกระจุกรอบค่ากลาง + ความรู้สึกที่ลอยช้า ๆ ทีละห้อง ไม่สุ่มมั่ว */
 const DYN_ROLE = {
   chh: 'time', ohh: 'time', ride: 'time', shaker: 'time',
   kick: 'kick', snare: 'snare', rim: 'snare', clap: 'snare',
@@ -1891,7 +1916,7 @@ function autoDynMul(slot, instId, vel, pos, row) {
 
   let m;
   if (role === 'time') {
-    m = 1 - 0.8 * (1 - beatW * subW);
+    m = beatW * subW;
   } else if (role === 'kick') {
     m = (beatIdx === 0 && sub === 0) ? 1.05
       : sub === 0 ? ((beats === 4 && beatIdx === 2) ? 1.0 : 0.95)
@@ -1925,24 +1950,26 @@ function autoDynMul(slot, instId, vel, pos, row) {
   }
 
   // สุ่มแบบมีขอบเขต: ghost แปรผันมากกว่า, ตัวเน้นนิ่งกว่า
-  let amp = role === 'time' ? 0.06 : (role === 'perc' ? 0.045 : (role === 'kick' ? 0.04 : 0.05));
-  if (vel === 1) amp += 0.04;
-  if (vel === 3) amp *= 0.7;
+  let amp = role === 'time' ? 0.09 : (role === 'perc' ? 0.07 : (role === 'kick' ? 0.06 : 0.07));
+  if (vel === 1) amp += 0.05;
+  if (vel === 3) amp *= 0.75;
   m *= (1 + dynRand() * amp) * (1 + dynDrift);
 
-  // คงลำดับ เบา < กลาง < ดัง ตามที่เขียนไว้เสมอ
-  const lo = vel === 3 ? 0.82 : (vel === 2 ? 0.72 : 0.6);
-  return Math.max(lo, Math.min(1.08, m));
+  // ขยายช่วงให้หูได้ยินต่างชัด (ความดังรับรู้เป็นลอการิทึม) แล้วจำกัดขอบ
+  m = Math.pow(Math.max(0.05, m), 1.5);
+  const lo = vel === 3 ? 0.7 : 0.45;
+  return Math.max(lo, Math.min(1.12, m));
 }
 
 function scheduleAudioStep(pos, when) {
   const activeIdx = S.active;
   const slot = getSlot(activeIdx);
   const stepToPlay = playTick(slot, pos);
+  let dyn = null;
 
-  // ความรู้สึกโดยรวมลอยช้า ๆ ทีละห้อง (±4%) ไม่กระโดด
+  // ความรู้สึกโดยรวมลอยช้า ๆ ทีละห้อง (±6%) ไม่กระโดด
   if (slot.autoDyn && pos % barLen(slot) === 0) {
-    dynDrift = Math.max(-0.04, Math.min(0.04, dynDrift * 0.6 + (Math.random() - 0.5) * 0.05));
+    dynDrift = Math.max(-0.06, Math.min(0.06, dynDrift * 0.6 + (Math.random() - 0.5) * 0.08));
   }
 
   for (let i = 0; i < INST.length; i++) {
@@ -1950,7 +1977,9 @@ function scheduleAudioStep(pos, when) {
     const row = slot.steps[inst.id];
     const vel = row ? normVel(row[stepToPlay]) : 0;
     if (vel > 0) {
-      triggerSound(inst.id, vel, when, slot.autoDyn ? autoDynMul(slot, inst.id, vel, pos, row) : 1);
+      const mul = slot.autoDyn ? autoDynMul(slot, inst.id, vel, pos, row) : 1;
+      triggerSound(inst.id, vel, when, mul);
+      if (slot.autoDyn) (dyn || (dyn = [])).push([inst.id, stepToPlay, (vel === 1 ? 0.45 : (vel === 3 ? 1 : 0.75)) * mul]);
     }
   }
 
@@ -1959,6 +1988,7 @@ function scheduleAudioStep(pos, when) {
     step: stepToPlay,
     beat: Math.floor((pos % barLen(slot)) / 8),
     slotIdx: activeIdx,
+    dyn,
     isDownbeat: pos % 8 === 0
   });
 }
@@ -2040,6 +2070,8 @@ function startPlay(useCountIn = false) {
   lastUiPlaying = false;
   queuedVisualEvents = [];
   pendingSamePadStop = false;
+  lastPlayTxt = '';
+  dynLast.clear();
   nextNoteTime = ctx ? (ctx.currentTime + 0.008) : 0;
 
   syncTransportUI();
@@ -2072,6 +2104,8 @@ function stopPlay() {
 
   updateBeatDots(-1);
   highlightEditorColumn(-1);
+  clearDynPaint();
+  lastPlayTxt = '';
   syncTransportUI();
   updateActiveSlotBlink();
 }
@@ -2410,6 +2444,11 @@ function renderEditor() {
     $('edHintTxt').textContent = isEn
       ? 'Tap: Soft → Med → Loud → Off. Purple mark = finer notes inside'
       : 'แตะช่อง: เบา → กลาง → ดัง → ปิด · ขีดม่วง = มีโน้ตถี่กว่าซ่อนอยู่';
+    if (slot.autoDyn) {
+      $('edHintTxt').textContent = isEn
+        ? 'Auto Dynamics: colors follow the live loudness while playing (blue = soft → red = loud)'
+        : 'ออโต้ไดนามิก: ขณะเล่นสีโน้ตเปลี่ยนตามความดังจริง (ฟ้า = เบา → เหลือง → แดง = ดัง)';
+    }
   }
   if ($('edDoneBtn')) $('edDoneBtn').textContent = isEn ? 'Done' : 'ตกลง';
 
@@ -2464,9 +2503,9 @@ function renderEditor() {
       }
       cells += `
         <button type="button"
-                data-step-col="${s}"
+                data-step-col="${s}" data-inst="${inst.id}"
                 onclick="cycleStepCell('${inst.id}', ${s})"
-                class="ed-cell ${finer} w-7 h-8 sm:w-8 sm:h-8 rounded-lg border ${cellBg} ${beatSep} flex items-center justify-center shrink-0 transition active:scale-90">
+                class="ed-cell ${finer} w-7 h-8 sm:w-8 sm:h-8 rounded-lg border ${cellBg} ${beatSep} flex items-center justify-center shrink-0 active:scale-90">
           ${dot}
         </button>
       `;
@@ -2485,18 +2524,83 @@ function renderEditor() {
       </div>
     `;
   }).join('');
+  indexEditorCells();
+}
+
+// แคชเซลล์ของเอดิเตอร์ เพื่อไม่ต้องไล่ค้นทั้งตารางทุกจังหวะ (ลดกระตุก)
+let edCells = new Map();
+let edCols = new Map();
+let hiCol = -1;
+let hiEls = [];
+const dynLast = new Map(); // "inst|tick" -> ความดังจริงล่าสุด
+let dynSlot = -1;
+
+function indexEditorCells() {
+  edCells = new Map();
+  edCols = new Map();
+  hiCol = -1;
+  hiEls = [];
+  const wrap = $('seqGridWrap');
+  if (!wrap) return;
+  wrap.querySelectorAll('[data-step-col]').forEach(b => {
+    const t = +b.dataset.stepCol;
+    edCells.set(b.dataset.inst + '|' + t, b);
+    let arr = edCols.get(t);
+    if (!arr) edCols.set(t, arr = []);
+    arr.push(b);
+  });
+  const slot = getSlot(editingSlotIdx);
+  if (playing && slot && slot.autoDyn && dynSlot === editingSlotIdx) {
+    dynLast.forEach((eff, key) => paintDynCell(edCells.get(key), eff));
+  }
 }
 
 function highlightEditorColumn(stepIdx) {
   const wrap = $('seqGridWrap');
   if (!wrap || $('editorModal').classList.contains('hidden')) return;
-  const stride = BAR_TICKS / (getSlot(editingSlotIdx).div || 16);
+  const slot = getSlot(editingSlotIdx);
+  const stride = BAR_TICKS / ((slot && slot.div) || 16);
   const target = stepIdx < 0 || editingSlotIdx !== S.active ? -1 : stepIdx - (stepIdx % stride);
-  wrap.querySelectorAll('[data-step-col]').forEach(b => {
-    const on = parseInt(b.getAttribute('data-step-col'), 10) === target;
-    b.classList.toggle('ring-2', on);
-    b.classList.toggle('ring-emerald-400', on);
-  });
+  if (target === hiCol) return;
+  for (const b of hiEls) b.classList.remove('ring-2', 'ring-emerald-400');
+  hiEls = target >= 0 ? (edCols.get(target) || []) : [];
+  for (const b of hiEls) b.classList.add('ring-2', 'ring-emerald-400');
+  hiCol = target;
+}
+
+// สีตามความดังจริงของโน้ต: ฟ้า (เบา) → เขียว → เหลือง → ส้ม → แดง (ดัง), จุดกลางช่องใหญ่ขึ้นตามความดัง
+function paintDynCell(el, eff) {
+  if (!el) return;
+  const dot = el.firstElementChild;
+  if (!dot) return; // ช่องนี้ไม่มีโน้ต
+  const t = Math.max(0, Math.min(1, (eff - 0.2) / 0.9));
+  const h = Math.round(205 - 205 * t);
+  el.style.background = 'hsl(' + h + ', 70%, ' + Math.round(18 + 22 * t) + '%)';
+  el.style.borderColor = 'hsl(' + h + ', 85%, 62%)';
+  dot.style.background = 'hsl(' + h + ', 90%, 66%)';
+  const size = Math.round(6 + 10 * t) + 'px';
+  dot.style.width = size;
+  dot.style.height = size;
+}
+
+function paintDyn(ev) {
+  if ($('editorModal').classList.contains('hidden') || ev.slotIdx !== editingSlotIdx) return;
+  const slot = getSlot(editingSlotIdx);
+  if (!slot || !slot.autoDyn) return;
+  const stride = BAR_TICKS / (slot.div || 16);
+  dynSlot = ev.slotIdx;
+  for (const [inst, tick, eff] of ev.dyn) {
+    if (tick % stride) continue; // โน้ตถี่ที่ซ่อนอยู่ ไม่มีช่องให้ระบายสี
+    const key = inst + '|' + tick;
+    dynLast.set(key, eff);
+    paintDynCell(edCells.get(key), eff);
+  }
+}
+
+function clearDynPaint() {
+  if (!dynLast.size) return;
+  dynLast.clear();
+  if (!$('editorModal').classList.contains('hidden')) renderEditor();
 }
 
 function cycleStepCell(instId, stepIdx) {
@@ -2566,6 +2670,7 @@ function toggleSlotAutoDyn() {
   const slot = getSlot(editingSlotIdx);
   if (!slot) return;
   slot.autoDyn = !slot.autoDyn;
+  dynLast.clear();
   renderEditor();
   renderPads();
   save();
