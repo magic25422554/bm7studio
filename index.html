@@ -1045,7 +1045,7 @@ function ensureCtx() {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) {
-        ctx = new AC({ latencyHint: 0.03 });
+        ctx = new AC({ latencyHint: 'interactive' });
         masterGain = ctx.createGain();
         masterGain.gain.value = 0.7;
         connectSoftClip(ctx, masterGain);
@@ -1664,7 +1664,7 @@ async function resetFooterSampler() {
 
 /* ---------- Lookahead Sequencer Engine, Tempo Lock & Targeted Blink ---------- */
 const LOOKAHEAD_MS = 30;
-const SCHEDULE_AHEAD_SEC = 0.15;
+const SCHEDULE_AHEAD_SEC = 0.25;
 
 let playing = false;
 let curStep = 0;
