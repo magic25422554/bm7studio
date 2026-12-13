@@ -457,6 +457,15 @@
           </div>
         </div>
 
+        <!-- Press Mode -->
+        <div class="bg-[#0e131e] border border-slate-800 rounded-2xl p-3 space-y-2">
+          <div id="pressModeLbl" class="font-bold text-slate-200">การกดแพด</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" id="pressDownBtn" onclick="setPressMode('down')">เล่นเลย</button>
+            <button type="button" id="pressUpBtn" onclick="setPressMode('up')">ยกนิ้ว</button>
+          </div>
+        </div>
+
         <!-- Exclusive Stop Modes -->
         <div class="bg-[#0e131e] border border-slate-800 rounded-2xl p-3 space-y-2">
           <div id="setStopModeLbl" class="font-bold text-slate-200">โหมดการสั่งหยุดบนปุ่มจังหวะ (Exclusive Stop Mode)</div>
@@ -1135,10 +1144,22 @@ function stopSamplerHoldVisual() {
   bar.classList.add('hidden');
 }
 
+// โหมดการกดแพด: 'down' = เล่นเลย, 'up' = ดังตอนยกนิ้ว
+let pressMode = 'down';
+try { if (localStorage.getItem('bm7PressMode') === 'up') pressMode = 'up'; } catch (e) {}
+let samplerPending = false;
+let slotPressed = null;
+function setPressMode(m) {
+  pressMode = m === 'up' ? 'up' : 'down';
+  try { localStorage.setItem('bm7PressMode', pressMode); } catch (e) {}
+  syncSettingsUI();
+}
+
 function onSamplerPointerDown(e) {
   if (e && e.button !== undefined && e.button !== 0) return;
   ensureCtx();
-  triggerSamplerPad();
+  samplerPending = pressMode === 'up';
+  if (!samplerPending) triggerSamplerPad();
   samplerHoldTriggered = false;
   if (samplerHoldTimer) clearTimeout(samplerHoldTimer);
   startSamplerHoldVisual();
@@ -1157,12 +1178,15 @@ function onSamplerPointerUp(e) {
     samplerHoldTimer = null;
   }
   stopSamplerHoldVisual();
+  if (samplerPending && !samplerHoldTriggered) triggerSamplerPad();
+  samplerPending = false;
   if (samplerHoldTriggered) {
     samplerHoldTriggered = false;
   }
 }
 
 function onSamplerPointerCancel() {
+  samplerPending = false;
   if (samplerHoldTimer) {
     clearTimeout(samplerHoldTimer);
     samplerHoldTimer = null;
@@ -2225,6 +2249,7 @@ function onSlotPointerDown(idx) {
   ensureCtx();
   holdTriggered = false;
   firedOnDown = false;
+  slotPressed = idx;
   if (holdTimer) clearTimeout(holdTimer);
   if (playing && S.stopMode === 'hold' && S.active === idx) {
     const ms = clampHoldSec(S.holdStopSec) * 1000;
@@ -2233,13 +2258,15 @@ function onSlotPointerDown(idx) {
       stopPlay();
       toast(S.lang === 'en' ? 'Stopped (Hold)' : 'หยุดเล่น (กดค้าง)');
     }, ms);
-  } else {
+  } else if (pressMode === 'down') {
     firedOnDown = true;
     selectOrTriggerSlot(idx);
   }
 }
 
 function onSlotPointerUp(idx) {
+  const startedHere = slotPressed === idx;
+  slotPressed = null;
   if (holdTimer) {
     clearTimeout(holdTimer);
     holdTimer = null;
@@ -2249,10 +2276,11 @@ function onSlotPointerUp(idx) {
     firedOnDown = false;
     return;
   }
-  selectOrTriggerSlot(idx);
+  if (startedHere) selectOrTriggerSlot(idx);
 }
 
 function onSlotPointerLeave() {
+  slotPressed = null;
   if (holdTimer) {
     clearTimeout(holdTimer);
     holdTimer = null;
@@ -3595,6 +3623,12 @@ function syncSettingsUI() {
   if ($('holdSecInput')) {
     $('holdSecInput').value = clampHoldSec(S.holdStopSec);
   }
+
+  $('pressModeLbl').textContent = isEn ? 'Pad press' : 'การกดแพด';
+  $('pressDownBtn').textContent = isEn ? 'On touch' : 'เล่นเลย';
+  $('pressUpBtn').textContent = isEn ? 'On release' : 'ยกนิ้ว';
+  $('pressDownBtn').className = pressMode === 'down' ? onCls : offCls;
+  $('pressUpBtn').className = pressMode === 'up' ? onCls : offCls;
 
   $('countInLbl').textContent = isEn ? 'When Play is pressed' : 'เมื่อกดปุ่ม PLAY';
   $('countOffBtn').textContent = isEn ? 'Play now' : 'เล่นเลย';
