@@ -970,10 +970,10 @@ const voiceBus = {};
 // รีเวิร์บสร้างและต่อเฉพาะตอนมีกลองชิ้นใดเปิดใช้ (ไม่เปิด = ไม่กินสเปคเลย)
 function initFxGraph() {
   if (!ctx || !masterGain || reverbIn) return;
-  const len = Math.floor(ctx.sampleRate * 1.3);
-  const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  const len = Math.floor(ctx.sampleRate * 0.8);
+  const ir = ctx.createBuffer(1, len, ctx.sampleRate);
   const fadeIn = Math.floor(ctx.sampleRate * 0.012);
-  for (let c = 0; c < 2; c++) {
+  for (let c = 0; c < 1; c++) {
     const d = ir.getChannelData(c);
     for (let i = 0; i < len; i++) {
       const env = Math.pow(1 - i / len, 2.6) * (i < fadeIn ? i / fadeIn : 1);
